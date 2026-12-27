@@ -1,9 +1,9 @@
-# EffectCraft with plug-in, script and preset helper support
+# EffectCraft with OFX plugin, script and presets helper support
 
 > [!WARNING]
 > **Unofficial and early.** This is a copy of [EffectCraft](https://github.com/storytold/effectcraft) with pull requests that
 > are **not merged yet**. It isn't made or supported by the EffectCraft team. Please report problems with it
-> [here](https://github.com/khuxx/effectcraft-helpers/issues), not to them. For the real EffectCraft, go to
+> [here](https://github.com/khuxx/effectcraft-with-ofx-plugin-script-and-presets-helper-support/issues), not to them. For the real EffectCraft, go to
 > [storytold/effectcraft](https://github.com/storytold/effectcraft).
 
 Use it if you want to try **OpenFX plug-ins, After Effects scripts and After Effects presets** in EffectCraft before the pull
