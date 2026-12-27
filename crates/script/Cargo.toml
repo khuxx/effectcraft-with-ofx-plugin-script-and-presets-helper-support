@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 effectcraft-aep = { workspace = true }
+effectcraft-effects = { workspace = true }
 effectcraft-engine = { workspace = true }
 effectcraft-project = { workspace = true }
 effectcraft-keyframe = { workspace = true }

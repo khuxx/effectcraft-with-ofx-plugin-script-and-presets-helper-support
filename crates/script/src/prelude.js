@@ -1040,6 +1040,8 @@ Property.prototype.property = function () { return null; };
   };
   P.__fromEngine = function (v, info) {
     if (info.scale) return v / info.scale;
+    // shortcut: scripts are known to use 1 Position and 4 Advanced only; the number of Bend is not confirmed.
+    if (info.matchName === "ADBE FreePin3 PosPin Type") return [1, 4, 3, 2, 5][v - 1];
     if (info.valueType === "TEXT_DOCUMENT") return TextDocument.__from(v);
     if (info.valueType === "SHAPE") {
       var s = new Shape();
@@ -1063,6 +1065,24 @@ Property.prototype.property = function () { return null; };
   };
   P.setValue = function (v) {
     var info = this.__info();
+    // A Paint stroke's Duration [start, duration] (see model.rs PAINT_BIT): its hidden in/out times.
+    if (info.paintSpan) {
+      if (!(v instanceof Array) || v.length !== 2) throw __err("value must be an array of 2 numbers");
+      var r = this.__ref({}), from = __num(v[0]), to = from + __num(v[1]);
+      __undo("begin", "Set Duration");
+      try {
+        __call("prop.set", { comp: r.comp, layer: r.layer, prop: info.paintSpan[0], value: from });
+        __call("prop.set", { comp: r.comp, layer: r.layer, prop: info.paintSpan[1], value: to });
+      } finally {
+        __undo("end", "");
+      }
+      return;
+    }
+    if (info.matchName === "ADBE FreePin3 PosPin Type") {
+      if (v !== 1 && v !== 4) throw __err("Pin Type can be set to 1 (Position) or 4 (Advanced)");
+      __call("puppet.setPin", this.__ref({ pin: info.parent, kind: v === 4 ? "advanced" : "position" }));
+      return;
+    }
     if (info.numKeys > 0) throw __err("Can not use setValue on \"" + info.name + "\": it has keyframes (use setValueAtTime or setValueAtKey)");
     // Path Direction has no control of its own (Reverse Path Direction flips it) but scripts set it, as in After Effects.
     if (info.hidden && info.matchName !== "ADBE Vector Shape Direction") throw __err("\"" + info.name + "\" can not be set");
