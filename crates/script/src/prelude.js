@@ -560,7 +560,8 @@ Socket.prototype = {
   },
   toString: function () { return "[object Socket]"; }
 };
-var system = { callSystem: function () { throw __err("scripts can't run system commands"); } };
+// Runs only while Allow Scripts to Write Files and Access Network is on, as in After Effects.
+var system = { callSystem: function (cmd) { return __system(String(cmd)); } };
 var Language = { ENGLISH: 0, FRENCH: 1, GERMAN: 2, ITALIAN: 3, JAPANESE: 4, KOREAN: 5, SPANISH: 6, PORTUGUESE: 7, RUSSIAN: 8, CHINESE: 9 };
 Object.defineProperty(system, "osName", { get: function () { return /mac/i.test($.os) ? "MacOS" : /win/i.test($.os) ? "Windows" : String($.os); } });
 
