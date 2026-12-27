@@ -777,3 +777,24 @@ fn scriptui_classes_find_element_and_frame_size() {
     let o = run_code(&mut s, "var w = new Window('dialog'); w.add('button', undefined, 'x'); w.layout.layout(true); w.frameSize.width === w.size[0]", "t.jsx");
     assert_eq!(o.result, json!(true), "{:?}", o.error);
 }
+
+#[test]
+fn home_paths_and_file_dates() {
+    let mut s = session();
+    let o = run_code(&mut s, "[new File('~/x.txt').fsName.indexOf('~') < 0, typeof Folder('.').execute].join('|')", "t.jsx");
+    assert_eq!(o.result, json!("true|function"), "{:?}", o.error);
+    // File.modified / created are Dates (scripts' save checks read them); a missing file gives null.
+    let f = format!("{}/Cargo.toml", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
+    s.prefs.scripting.allow_scripts_write_files = true; // a file outside the project folder
+    let o = run_code(
+        &mut s,
+        &format!(
+            "var f = new File({}); [f.modified instanceof Date, f.modified.getTime() > 1e12, f.parent.modified instanceof Date, new File({}).modified].join('|')",
+            json!(f),
+            json!(format!("{f}.none"))
+        ),
+        "t.jsx",
+    );
+    assert_eq!(o.result, json!("true|true|true|"), "{:?}", o.error);
+    s.prefs.scripting.allow_scripts_write_files = false;
+}

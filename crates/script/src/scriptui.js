@@ -321,7 +321,7 @@ ScriptUIImage.prototype.toString = function () { return "[object ScriptUIImage]"
 function __uiPictureSize(img) {
   if (!img.__size) {
     var b = img.data;
-    if (b === null && img.src) { try { b = JSON.parse(__file("readBinary", String(img.src))); } catch (e) { b = null; } }
+    if (b === null && img.src) { try { b = __file("readBinary", String(img.src)); } catch (e) { b = null; } }
     img.__size = __uiImageSize(b || "");
   }
   return __dim(img.__size[0], img.__size[1]);
