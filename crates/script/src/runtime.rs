@@ -235,17 +235,20 @@ fn exec_on_keys(s: &mut Session, id: &str, mut params: J, targets: &J) -> Result
     s.execute_for_script(id, params).map_err(|e| e.to_string())
 }
 
-/// The home folder (for paths starting with `~`) and the program's own; reading or writing in them
-/// still goes through the file gate. None on the web, which has no file system.
+/// `Folder.temp` / `desktop` / `myDocuments` as AE gives them; reading or writing in them still
+/// goes through the file gate. None on the web, which has no file system.
 fn user_dirs() -> serde_json::Value {
     #[cfg(target_arch = "wasm32")]
     return json!(null);
     #[cfg(not(target_arch = "wasm32"))]
     {
         let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
+        let sub = |s: &str| home.as_ref().map(|h| h.join(s).to_string_lossy().into_owned());
         // The folder EffectCraft runs from, which After Effects calls Support Files.
         let startup = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_string_lossy().into_owned()));
-        json!({"startup": startup, "home": home.map(|h| h.to_string_lossy().into_owned())})
+        json!({"startup": startup, "home": sub(""), "temp": std::env::temp_dir().to_string_lossy(), "desktop": sub("Desktop"), "documents": sub("Documents"),
+            // Where applications keep their data: %APPDATA% on Windows, ~/Library/Application Support on macOS.
+            "userData": std::env::var_os("APPDATA").map(|d| d.to_string_lossy().into_owned()).or_else(|| sub(if cfg!(target_os = "macos") { "Library/Application Support" } else { ".config" }))})
     }
 }
 

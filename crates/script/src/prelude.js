@@ -14,6 +14,12 @@ var __itemCache = Object.create(null), __layerCache = Object.create(null);
 // The object of every `for … in` (forin.rs): as in ExtendScript, a string has no index keys.
 // `for (k in a, b)` walks b: the last argument.
 function __forIn() { var o = arguments[arguments.length - 1]; return typeof o === "string" ? Object.create(String.prototype) : o; }
+// The After Effects preferences scripts read, from EffectCraft's own settings (undefined for the
+// rest): many scripts stop unless file and network access is on.
+function __aePref(key) {
+  if (String(key) === "Pref_SCRIPTING_FILE_NETWORK_SECURITY") return __call("prefs.get", { key: "scripting.allowScriptsWriteFiles" }) ? 1 : 0;
+  return undefined;
+}
 function __clearIdentityCache() {
   __itemCache = Object.create(null);
   __layerCache = Object.create(null);
@@ -52,6 +58,24 @@ function __num(v, what) {
   });
 })();
 
+// ExtendScript's toSource(): a value as source text ([1, 2], ({a:1}), (new String("x"))); scripts
+// use it to write values into expressions.
+// shortcut: no cycle check (a self-referencing object recurses until the stack limit).
+function __src(v, top) {
+  if (v === null || v === undefined) return String(v);
+  var t = typeof v;
+  if (t === "string") return top ? "(new String(" + __JSON.stringify(v) + "))" : __JSON.stringify(v);
+  if (t === "number" || t === "boolean") return top ? "(new " + (t === "number" ? "Number" : "Boolean") + "(" + v + "))" : String(v);
+  if (t === "function" && !(v instanceof PropertyBase || v instanceof Layer)) return v.toString();
+  if (v instanceof String || v instanceof Number || v instanceof Boolean) return __src(v.valueOf(), top);
+  if (v instanceof Array) return "[" + v.map(function (x) { return __src(x, false); }).join(", ") + "]";
+  if (v instanceof Date) return "(new Date(" + v.getTime() + "))";
+  var parts = [];
+  Object.keys(v).forEach(function (k) { parts.push((/^[A-Za-z_$][\w$]*$/.test(k) ? k : __JSON.stringify(k)) + ":" + __src(v[k], false)); });
+  return "({" + parts.join(", ") + "})";
+}
+Object.defineProperty(Object.prototype, "toSource", { value: function () { return __src(this, true); }, writable: true, configurable: true });
+
 // False once the layer, property or item an object stands for was deleted.
 Object.isValid = function (o) {
   if (o === null || o === undefined) return false;
@@ -73,6 +97,8 @@ function __home(p) {
   var d = __get("app").dirs;
   return d && d.home ? d.home.replace(/\\/g, "/").replace(/\/$/, "") + p.slice(1) : p;
 }
+// After Effects' global isValid(obj): whether the object still exists.
+function isValid(o) { return Object.isValid(o); }
 
 function __str(v) {
   if (v === undefined || v === null) return "";
@@ -121,6 +147,7 @@ var BlendingMode = __enum("BlendingMode", [
   "CLASSIC_DIFFERENCE", "EXCLUSION", "SUBTRACT", "DIVIDE", "HUE", "SATURATION", "COLOR", "LUMINOSITY", "STENCIL_ALPHA",
   "STENCIL_LUMA", "SILHOUETE_ALPHA", "SILHOUETTE_LUMA", "ALPHA_ADD", "LUMINESCENT_PREMUL"], 5212);
 BlendingMode.SILHOUETTE_ALPHA = BlendingMode.SILHOUETE_ALPHA;
+var PurgeTarget = __enum("PurgeTarget", ["ALL_CACHES", "UNDO_CACHES", "SNAPSHOT_CACHES", "IMAGE_CACHES", "ALL_MEMORY_CACHES"], 1412);
 // app.preferences takes a PREFType; EffectCraft keeps no AE preference files, so it only has to exist.
 var PREFType = __enum("PREFType", [
   "PREF_Type_MACHINE_SPECIFIC", "PREF_Type_MACHINE_INDEPENDENT", "PREF_Type_MACHINE_INDEPENDENT_RENDER",
@@ -150,6 +177,8 @@ Viewer.prototype = {
   setActive: function () { __call("comp.open", { comp: this.__comp.__id }); return true; },
   get [Symbol.toStringTag]() { return "Viewer"; },
 };
+// AE's global random number in [0, 1).
+function generateRandomNumber() { return Math.random(); }
 var KeyframeInterpolationType = __enum("KeyframeInterpolationType", ["LINEAR", "BEZIER", "HOLD"], 6612);
 var TrackMatteType = __enum("TrackMatteType", ["NO_TRACK_MATTE", "ALPHA", "ALPHA_INVERTED", "LUMA", "LUMA_INVERTED"], 5012);
 var LightType = __enum("LightType", ["PARALLEL", "SPOT", "POINT", "AMBIENT", "ENVIRONMENT"], 4412);
@@ -483,11 +512,22 @@ Object.defineProperty(Folder, "current", {
   set: function (f) { __currentFolder = f === null || f === undefined ? null : f instanceof Folder ? f : new Folder(String(f)); },
 });
 function __userDir(k) { var d = __get("app").dirs; return d && d[k] ? new Folder(d[k]) : null; }
-Object.defineProperty(Folder, "temp", { get: function () { return null; } });
-Object.defineProperty(Folder, "desktop", { get: function () { return null; } });
-Object.defineProperty(Folder, "myDocuments", { get: function () { return null; } });
+Object.defineProperty(Folder, "temp", { get: function () { return __userDir("temp"); } });
+Object.defineProperty(Folder, "desktop", { get: function () { return __userDir("desktop"); } });
+Object.defineProperty(Folder, "myDocuments", { get: function () { return __userDir("documents"); } });
+Object.defineProperty(Folder, "userData", { get: function () { return __userDir("userData"); } });
 Object.defineProperty(Folder, "startup", { get: function () { return __userDir("startup"); } });
 Object.defineProperty(Folder, "appPackage", { get: function () { return __userDir("startup"); } });
+
+// ExtendScript's localize: the English (or first) text of a {en: ..., de: ...} object, %1… filled in.
+function localize(t) {
+  var s = t;
+  if (t && typeof t === "object") { s = t.en; if (s === undefined) for (var k in t) { s = t[k]; break; } }
+  // An Adobe string key, "$$$/Path/Key=Default text": its default text.
+  else if (typeof t === "string" && t.indexOf("$$$/") === 0 && t.indexOf("=") > 0) s = t.slice(t.indexOf("=") + 1);
+  var a = arguments;
+  return String(s === undefined ? "" : s).replace(/%(\d+)/g, function (m, n) { return n < a.length ? String(a[n]) : m; });
+}
 
 // TCP sockets (behind Allow Scripts to Write Files and Access Network; see socket.rs).
 function Socket() {
@@ -1567,13 +1607,30 @@ Layer.prototype = {
   applyPreset: function (f) { __call("anim.applyPreset", this.__p({ path: __str(f) })); },
 };
 
+// In After Effects a null layer has a solid source item; EffectCraft's nulls have none, so scripts get a
+// stand-in that keeps its name. shortcut: not listed in app.project.items; make nulls real items if scripts need that.
+var __nullSources = {};
+function __nullSource(comp, id, layerName) {
+  var key = comp + ":" + id;
+  if (!__nullSources[key]) {
+    var c = __item(comp);
+    __nullSources[key] = { name: layerName, typeName: "Footage", comment: "", label: 1, selected: false,
+      width: c.width, height: c.height, pixelAspect: c.pixelAspect, duration: 0, frameRate: 0, hasVideo: true, hasAudio: false,
+      usedIn: [c], parentFolder: app.project.rootFolder, mainSource: { isStill: true, color: [1, 1, 1] }, remove: function () {} };
+  }
+  return __nullSources[key];
+}
+
 function AVLayer(comp, id) { return this.__init(comp, id, "AVLayer"); }
 AVLayer.prototype = Object.create(Layer.prototype);
 AVLayer.prototype.constructor = AVLayer;
 (function () {
   var P = AVLayer.prototype;
   function def(name, get, set) { Object.defineProperty(P, name, { get: get, set: set }); }
-  def("source", function () { return __item(this.__info().source); });
+  def("source", function () {
+    var i = this.__info();
+    return i.source == null && i.nullLayer ? __nullSource(this.__comp, this.__id, i.name) : __item(i.source);
+  });
   // After Effects exposes the most common Transform properties directly on AVLayer.
   // Return the original Property object, not its current value: scripts can keyframe it.
   ["anchorPoint", "position", "scale", "rotation", "opacity"].forEach(function (name) {
@@ -1943,8 +2000,20 @@ CompItem.prototype.constructor = CompItem;
     var i = this.__info();
     __call("comp.workArea", { comp: this.__id, start: i.workAreaStart, end: i.workAreaStart + __num(v) });
   });
+  // Guides: orientationType 0 horizontal / 1 vertical, positionType 0 pixels / 1 percent.
+  def("guides", function () {
+    return this.__info().guides.map(function (g) { return { orientationType: g.vertical ? 1 : 0, positionType: g.percent ? 1 : 0, position: g.position }; });
+  });
+  P.addGuide = function (orientation, position) {
+    __call("view.addGuide", { comp: this.__id, orientation: orientation === 1 ? "vertical" : "horizontal", position: __num(position, "position") });
+    return this.__info().guides.length - 1;
+  };
+  P.removeGuide = function (i) { __call("view.removeGuide", { comp: this.__id, index: __num(i, "index") }); };
+  P.setGuide = function (position, i) { __call("view.moveGuide", { comp: this.__id, index: __num(i, "index"), position: __num(position, "position") }); };
   def("bgColor", function () { return this.__info().bgColor; }, function (v) { this.__settings({ background: [v[0], v[1], v[2]] }); });
   def("displayStartTime", function () { return this.__info().displayStartTime; }, function (v) { this.__settings({ startTime: __num(v) }); });
+  // The same start as displayStartTime, as a whole frame number.
+  def("displayStartFrame", function () { var i = this.__info(); return Math.round(i.displayStartTime * i.frameRate); }, function (v) { this.displayStartTime = __num(v) / this.frameRate; });
   def("hideShyLayers", function () { return this.__info().hideShyLayers; }, function (v) { __call("comp.setSwitch", { comp: this.__id, "switch": "hideShy", value: !!v }); });
   def("motionBlur", function () { return this.__info().motionBlur; }, function (v) { __call("comp.setSwitch", { comp: this.__id, "switch": "motionBlur", value: !!v }); });
   def("frameBlending", function () { return this.__info().frameBlending; }, function (v) { __call("comp.setSwitch", { comp: this.__id, "switch": "frameBlending", value: !!v }); });
@@ -1957,6 +2026,14 @@ CompItem.prototype.constructor = CompItem;
   def("preserveNestedFrameRate", function () { return this.__info().preserveNestedFrameRate; }, function (v) { this.__settings({ preserveFrameRate: !!v }); });
   def("preserveNestedResolution", function () { return this.__info().preserveNestedResolution; }, function (v) { this.__settings({ preserveResolution: !!v }); });
   // "ADBE Advanced 3d" is After Effects' name for Classic 3D (docs/aep-format.md); "ADBE Calder" is Advanced 3D.
+  // One factor for both directions: EffectCraft has no separate ones. Auto reads as Full.
+  def("resolutionFactor", function () { var f = this.__info().resolutionFactor; return [f, f]; }, function (v) {
+    if (!Array.isArray(v)) throw new Error("Unable to set \"resolutionFactor\". Value is not an array.");
+    [v[0], v[1]].forEach(function (n) {
+      if (!(Number.isInteger(n) && n >= 1 && n <= 99)) throw new Error("Unable to set \"resolutionFactor\". Value \"" + n + "\" is not a whole number from 1 to 99.");
+    });
+    __call("view.res.custom", { comp: this.__id, factor: Math.max(v[0], v[1]) });
+  });
   def("renderer", function () { return this.__info().renderer; }, function (v) {
     this.__settings({ renderer: String(v) === "ADBE Calder" ? "advanced3D" : "classic3D" });
   });
@@ -2411,10 +2488,10 @@ var app = {
     saveSetting: function (sec, key, v) { __call("script.settings.save", { section: String(sec), key: String(key), value: String(v) }); },
   },
   preferences: {
-    havePref: function () { return false; },
-    getPrefAsString: function () { return ""; },
-    getPrefAsLong: function () { return 0; },
-    getPrefAsBool: function () { return false; },
+    havePref: function (sec, key) { return __aePref(key) !== undefined; },
+    getPrefAsString: function (sec, key) { var v = __aePref(key); return v === undefined ? "" : String(v); },
+    getPrefAsLong: function (sec, key) { var v = __aePref(key); return v === undefined ? 0 : v; },
+    getPrefAsBool: function (sec, key) { return !!__aePref(key); },
     getPrefAsFloat: function () { return 0; },
     savePrefAsString: function () {},
     savePrefAsLong: function () {},
@@ -2434,7 +2511,12 @@ var app = {
   endUndoGroup: function () { __undo("end", ""); },
   beginSuppressDialogs: function () {},
   endSuppressDialogs: function () {},
-  purge: function () { __call("edit.purge", { what: "all", wait: true }); },
+  // EffectCraft's undo history is not a cache: UNDO_CACHES leaves it.
+  purge: function (target) {
+    var what = target === undefined ? "all" : { ALL_CACHES: "all", UNDO_CACHES: "", SNAPSHOT_CACHES: "snapshot", IMAGE_CACHES: "image", ALL_MEMORY_CACHES: "memory" }[__enumKey(PurgeTarget, target)];
+    if (what === undefined) throw __err("Bad PurgeTarget value " + target);
+    if (what) __call("edit.purge", { what: what, wait: true });
+  },
   findMenuCommandId: function (name) {
     // Well-known After Effects ids must not shift when EffectCraft registers a command.
     if (String(name) === "Undo") return 16;
@@ -2496,3 +2578,28 @@ function __result(v) {
   Object.defineProperty(MarkerProperty.prototype, Symbol.toStringTag, { value: "Property", configurable: true });
   Object.defineProperty(app, Symbol.toStringTag, { value: "Application", configurable: true });
 })();
+// Time as the project displays it (timecode `0:00:01:05`, or a frame number) and back.
+// shortcut: non-drop-frame timecode only; add drop-frame if a script needs it.
+function timeToCurrentFormat(time, fps, isDuration) {
+  var rate = Math.round(__num(fps)) || 1, frames = Math.round(__num(time) * __num(fps));
+  if (app.project.timeDisplayType === TimeDisplayType.FRAMES) {
+    return String(isDuration ? frames : frames + (app.project.framesCountType === FramesCountType.FC_START_1 ? 1 : 0));
+  }
+  var neg = frames < 0, f = Math.abs(frames), pad = function (n) { return (n < 10 ? "0" : "") + n; };
+  var ff = f % rate, s = Math.floor(f / rate), out = Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60) + ":" + pad(ff);
+  return neg ? "-" + out : out;
+}
+function currentFormatToTime(text, fps, isDuration) {
+  var t = String(text).replace(/^\s+|\s+$/g, ""), rate = Math.round(__num(fps)) || 1, neg = t.charAt(0) === "-";
+  if (neg) t = t.slice(1);
+  var parts = t.split(/[:;.]/), frames;
+  if (parts.length === 1) {
+    frames = parseInt(parts[0], 10) || 0;
+    if (!isDuration && app.project.framesCountType === FramesCountType.FC_START_1) frames -= 1;
+  } else {
+    frames = 0;
+    for (var i = 0; i < parts.length - 1; i++) frames = frames * 60 + (parseInt(parts[i], 10) || 0);
+    frames = frames * rate + (parseInt(parts[parts.length - 1], 10) || 0);
+  }
+  return (neg ? -frames : frames) / __num(fps);
+}

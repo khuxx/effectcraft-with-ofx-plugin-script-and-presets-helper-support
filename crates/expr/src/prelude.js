@@ -26,7 +26,8 @@ var __FOOT = 11, __FDATA = 12, __SAMPLE = 13, __PROJ = 14, __SOURCE = 15, __ANCE
 // same one, where a later evaluation has another.
 function __begin(t, v, c, l, path, uid, idx, fd, ti, tt, sv, ev) {
   time = t;
-  value = v;
+  // A path comes as [points, in, out, closed]; no other value ends in a boolean.
+  value = Array.isArray(v) && typeof v[3] === 'boolean' ? new __Path(v[0], v[1], v[2], v[3]) : v;
   textIndex = ti;
   textTotal = tt;
   selectorValue = sv;
@@ -135,12 +136,12 @@ function __neg(a) {
 // ---------------------------------------------------------------------------------------------
 // Vector maths.
 
-function add(a, b) { return __bin(a, b, __fadd); }
-function sub(a, b) { return __bin(a, b, __fsub); }
-function mul(a, b) { return __bin(a, b, __fmul); }
-function div(a, b) { return __bin(a, b, __fdiv); }
+function add$(a, b) { return __bin(a, b, __fadd); }
+function sub$(a, b) { return __bin(a, b, __fsub); }
+function mul$(a, b) { return __bin(a, b, __fmul); }
+function div$(a, b) { return __bin(a, b, __fdiv); }
 
-function clamp(v, a, b) {
+function clamp$(v, a, b) {
   v = __v(v); a = __v(a); b = __v(b);
   var lo = function (x, y) { return Math.min(Math.max(x, Math.min(y[0], y[1])), Math.max(y[0], y[1])); };
   if (Array.isArray(v)) {
@@ -151,38 +152,38 @@ function clamp(v, a, b) {
   return lo(v, [a, b]);
 }
 
-function dot(a, b) {
+function dot$(a, b) {
   a = __v(a); b = __v(b);
   var s = 0;
   for (var i = 0; i < Math.min(a.length, b.length); i++) s += a[i] * b[i];
   return s;
 }
 
-function cross(a, b) {
+function cross$(a, b) {
   a = __v(a); b = __v(b);
   var a2 = a[2] || 0, b2 = b[2] || 0;
   return [a[1] * b2 - a2 * b[1], a2 * b[0] - a[0] * b2, a[0] * b[1] - a[1] * b[0]];
 }
 
-function length(a, b) {
+function length$(a, b) {
   a = __v(a);
-  if (b !== undefined) a = sub(a, __v(b));
+  if (b !== undefined) a = sub$(a, __v(b));
   if (!Array.isArray(a)) return Math.abs(a);
   var s = 0;
   for (var i = 0; i < a.length; i++) s += a[i] * a[i];
   return Math.sqrt(s);
 }
 
-function normalize(a) {
+function normalize$(a) {
   a = __v(a);
-  var l = length(a);
-  return l === 0 ? a.map(function () { return 0; }) : div(a, l);
+  var l = length$(a);
+  return l === 0 ? a.map(function () { return 0; }) : div$(a, l);
 }
 
 // Orientation that points the layer's z axis at `at` with its x axis kept level, in the
 // Orientation order (Rx · Ry · Rz) and wrapped to [0, 360), as After Effects returns it.
-function lookAt(from, at) {
-  var d = normalize(sub(__v(at), __v(from)));
+function lookAt$(from, at) {
+  var d = normalize$(sub$(__v(at), __v(from)));
   var x = d[0], y = d[1], z = d[2] || 0;
   var p = Math.asin(Math.max(-1, Math.min(1, -y)));
   var w = Math.atan2(x, z);
@@ -203,8 +204,8 @@ function lookAt(from, at) {
   });
 }
 
-function degreesToRadians(d) { return d * Math.PI / 180; }
-function radiansToDegrees(r) { return r * 180 / Math.PI; }
+function degreesToRadians$(d) { return d * Math.PI / 180; }
+function radiansToDegrees$(r) { return r * 180 / Math.PI; }
 
 // ---------------------------------------------------------------------------------------------
 // Interpolation.
@@ -228,7 +229,7 @@ function __interp(shape, args) {
   else u = (t - tMin) / (tMax - tMin);
   u = Math.max(0, Math.min(1, u));
   u = shape(u);
-  if (Array.isArray(v1) || Array.isArray(v2)) return add(v1, mul(sub(v2, v1), u));
+  if (Array.isArray(v1) || Array.isArray(v2)) return add$(v1, mul$(sub$(v2, v1), u));
   return v1 + (v2 - v1) * u;
 }
 
@@ -237,10 +238,10 @@ function __ease(u) { return u * u * (3 - 2 * u); }
 function __easeIn(u) { return u * u * (2 - u); }
 function __easeOut(u) { var w = 1 - u; return 1 - w * w * (2 - w); }
 
-function linear() { return __interp(__lin, arguments); }
-function ease() { return __interp(__ease, arguments); }
-function easeIn() { return __interp(__easeIn, arguments); }
-function easeOut() { return __interp(__easeOut, arguments); }
+function linear$() { return __interp(__lin, arguments); }
+function ease$() { return __interp(__ease, arguments); }
+function easeIn$() { return __interp(__easeIn, arguments); }
+function easeOut$() { return __interp(__easeOut, arguments); }
 
 // Cubic-Bezier easing (the CSS cubic-bezier() shape): [x1, y1, x2, y2], with x1 / x2 in 0..1
 // and y1 / y2 free (overshoot included). Solves x(u) = x by Newton–Raphson, then by bisection
@@ -288,7 +289,7 @@ function __cubicBezier(curve) {
 // bezier(t, tMin, tMax, value1, value2, curve), or bezier(t, value1, value2, curve): the curve is
 // the sixth / fourth argument. Read it by position, not from the end: when it is missing or
 // unusable, the interpolation falls back to linear without consuming the last value.
-function bezier() {
+function bezier$() {
   var a = arguments, n = a.length;
   if (n >= 6) return __interp(__cubicBezier(a[5]), [a[0], a[1], a[2], a[3], a[4]]);
   if (n === 5) return __interp(__lin, [a[0], a[1], a[2], a[3], a[4]]);
@@ -299,7 +300,7 @@ function bezier() {
 // ---------------------------------------------------------------------------------------------
 // Random numbers and noise.
 
-function seedRandom(offset, timeless) {
+function seedRandom$(offset, timeless) {
   __seed = offset;
   __timeless = !!timeless;
   // Each call restarts the sequence, so the same seed gives the same numbers again within one evaluation.
@@ -329,7 +330,7 @@ function __scaleRand(r, args) {
   return a + r() * (b - a);
 }
 
-function random() { return __scaleRand(__r01, arguments); }
+function random$() { return __scaleRand(__r01, arguments); }
 
 function __gauss01() {
   var u1 = Math.max(__r01(), 1e-12), u2 = __r01();
@@ -338,9 +339,9 @@ function __gauss01() {
   return 0.5 + z * 0.304;
 }
 
-function gaussRandom() { return __scaleRand(__gauss01, arguments); }
+function gaussRandom$() { return __scaleRand(__gauss01, arguments); }
 
-function noise(x) {
+function noise$(x) {
   x = __v(x);
   if (Array.isArray(x)) return __noise(x[0] || 0, x[1] || 0, x[2] || 0);
   return __noise(x, 0, 0);
@@ -359,20 +360,20 @@ function __frames(t, fps, isDuration) {
   return Math.floor(frames + 1e-6);
 }
 
-function timeToFrames(t, fps, isDuration) {
+function timeToFrames$(t, fps, isDuration) {
   if (t === undefined) t = time + thisComp.displayStartTime;
   if (fps === undefined) fps = 1 / __S.fd;
   return __frames(t, fps, isDuration);
 }
 
-function framesToTime(frames, fps) {
+function framesToTime$(frames, fps) {
   if (fps === undefined) fps = 1 / __S.fd;
   return frames / fps;
 }
 
 function __pad(n) { return n < 10 ? '0' + n : '' + n; }
 
-function timeToTimecode(t, base, isDuration) {
+function timeToTimecode$(t, base, isDuration) {
   if (t === undefined) t = time + thisComp.displayStartTime;
   if (base === undefined) base = 30;
   var f = __frames(t, base, isDuration), neg = f < 0;
@@ -383,7 +384,7 @@ function timeToTimecode(t, base, isDuration) {
   return (neg ? '-' : '') + h + ':' + __pad(mm) + ':' + __pad(ss) + ':' + __pad(ff);
 }
 
-function timeToFeetAndFrames(t, fps, framesPerFoot, isDuration) {
+function timeToFeetAndFrames$(t, fps, framesPerFoot, isDuration) {
   if (t === undefined) t = time + thisComp.displayStartTime;
   if (fps === undefined) fps = 1 / __S.fd;
   if (framesPerFoot === undefined) framesPerFoot = 16;
@@ -395,12 +396,12 @@ function timeToFeetAndFrames(t, fps, framesPerFoot, isDuration) {
   return (neg ? '-' : '') + feet + '+' + s;
 }
 
-function timeToCurrentFormat(t, fps, isDuration) {
+function timeToCurrentFormat$(t, fps, isDuration) {
   if (fps === undefined) fps = 1 / __S.fd;
-  return timeToTimecode(t, fps, isDuration);
+  return timeToTimecode$(t, fps, isDuration);
 }
 
-function posterizeTime(fps) {
+function posterizeTime$(fps) {
   if (!(fps > 0)) return;
   var t = Math.floor(time * fps + 1e-6) / fps;
   if (t !== time) {
@@ -413,7 +414,7 @@ function posterizeTime(fps) {
 // ---------------------------------------------------------------------------------------------
 // Colour.
 
-function rgbToHsl(c) {
+function rgbToHsl$(c) {
   c = __v(c);
   var r = c[0], g = c[1], b = c[2], a = c.length > 3 ? c[3] : 1;
   var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0;
@@ -428,7 +429,7 @@ function rgbToHsl(c) {
   return [h, s, l, a];
 }
 
-function hslToRgb(c) {
+function hslToRgb$(c) {
   c = __v(c);
   var h = c[0], s = c[1], l = c[2], a = c.length > 3 ? c[3] : 1;
   if (s === 0) return [l, l, l, a];
@@ -444,7 +445,7 @@ function hslToRgb(c) {
   return [hue(p, q, h + 1 / 3), hue(p, q, h), hue(p, q, h - 1 / 3), a];
 }
 
-function hexToRgb(hex) {
+function hexToRgb$(hex) {
   var s = String(hex).replace(/^#|^0x/i, '');
   if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
   var n = Number.parseInt(s.slice(0, 6), 16);
@@ -512,12 +513,14 @@ function __pathAt(p, pct, tangent) {
   return len > 0 ? [d[0] / len, d[1] / len] : [1, 0];
 }
 
-function __createPath(points, inTangents, outTangents, isClosed) {
+function createPath$(points, inTangents, outTangents, isClosed) {
   // Called without points it is the default closed 100 by 100 square, as in After Effects.
   if (points === undefined) points = [[0, 0], [100, 0], [100, 100], [0, 100]];
-  points = points || [];
+  // A point may be a property, or hold some (`[0, effect("Radius")(1)]`).
+  var plain = function (list) { return __v(list).map(function (p) { p = __v(p); return Array.isArray(p) ? p.map(__v) : p; }); };
+  points = plain(points || []);
   var zero = points.map(function () { return [0, 0]; });
-  return new __Path(points, inTangents || zero, outTangents || zero, isClosed === undefined ? true : isClosed);
+  return new __Path(points, inTangents ? plain(inTangents) : zero, outTangents ? plain(outTangents) : zero, isClosed === undefined ? true : isClosed);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -585,7 +588,7 @@ Comp.prototype = {
   toString: function () { return '[object Comp]'; },
 };
 
-function comp(name) {
+function comp$(name) {
   var id = __h(__COMPNAME, String(name));
   if (id === null) __err('Comp named "' + name + '" does not exist');
   return new Comp(id);
@@ -636,7 +639,7 @@ Footage.prototype = {
   toString: function () { return '[object Footage]'; },
 };
 
-function footage(name) {
+function footage$(name) {
   var info = __h(__FOOT, String(name));
   if (info === null) __err('Footage named "' + name + '" does not exist');
   return new Footage(info);
@@ -851,6 +854,8 @@ Layer.prototype = {
   __x: function (t) { return __h(__XFORM, this.__c, this.__l, t === undefined ? time : t); },
   toComp: function (p, t) { return __m3(this.__x(t)[0], __v(p)); },
   fromComp: function (p, t) { return __m3(this.__x(t)[1], __v(p)); },
+  // `fromComp` already lands on the layer's own plane.
+  fromCompToSurface: function (p, t) { return this.fromComp(p, t); },
   toWorld: function (p, t) { return __m4(this.__x(t)[2], __v(p), false); },
   fromWorld: function (p, t) { return __m4(this.__x(t)[3], __v(p), false); },
   toCompVec: function (p, t) { return __m3v(this.__x(t)[0], __v(p)); },
@@ -959,8 +964,8 @@ function Prop(c, l, path) {
 
 function __avg(vals) {
   var s = vals[0];
-  for (var i = 1; i < vals.length; i++) s = add(s, vals[i]);
-  return div(s, vals.length);
+  for (var i = 1; i < vals.length; i++) s = add$(s, vals[i]);
+  return div$(s, vals.length);
 }
 
 function __loop(p, out, type, n, dur) {
@@ -985,10 +990,10 @@ function __loop(p, out, type, n, dur) {
   if (type === 'continue') {
     if (out) {
       var ve = p.valueAtTime(tEnd);
-      return add(ve, mul(div(sub(ve, p.valueAtTime(tEnd - h)), h), t - tEnd));
+      return add$(ve, mul$(div$(sub$(ve, p.valueAtTime(tEnd - h)), h), t - tEnd));
     }
     var vs = p.valueAtTime(tStart);
-    return add(vs, mul(div(sub(p.valueAtTime(tStart + h), vs), h), t - tStart));
+    return add$(vs, mul$(div$(sub$(p.valueAtTime(tStart + h), vs), h), t - tStart));
   }
   if (!(d > 0)) return p.value;
   ph = __mod(t - tStart, d);
@@ -1002,7 +1007,7 @@ function __loop(p, out, type, n, dur) {
   }
   if (type === 'offset') {
     k = Math.floor((t - tStart) / d);
-    return add(p.valueAtTime(tStart + ph), mul(sub(p.valueAtTime(tEnd), p.valueAtTime(tStart)), k));
+    return add$(p.valueAtTime(tStart + ph), mul$(sub$(p.valueAtTime(tEnd), p.valueAtTime(tStart)), k));
   }
   return p.valueAtTime(tStart + ph);
 }
@@ -1045,10 +1050,10 @@ Prop.prototype = {
   },
   velocityAtTime: function (t) {
     var h = 1e-3;
-    return div(sub(this.valueAtTime(t + h), this.valueAtTime(t - h)), 2 * h);
+    return div$(sub$(this.valueAtTime(t + h), this.valueAtTime(t - h)), 2 * h);
   },
   get velocity() { return this.velocityAtTime(time); },
-  speedAtTime: function (t) { return length(this.velocityAtTime(t)); },
+  speedAtTime: function (t) { return length$(this.velocityAtTime(t)); },
   get speed() { return this.speedAtTime(time); },
   key: function (n) {
     var info = this.__info, N = info[4].length;
@@ -1103,7 +1108,7 @@ Prop.prototype = {
   outTangents: function (t) { return this.valueAtTime(t === undefined ? time : t).outTangents(); },
   isClosed: function () { return this.value.isClosed(); },
   // PathProperty.createPath(points, inTangents, outTangents, isClosed): the same as the global createPath.
-  createPath: function (points, inTangents, outTangents, isClosed) { return __createPath(points, inTangents, outTangents, isClosed); },
+  createPath: function (points, inTangents, outTangents, isClosed) { return createPath$(points, inTangents, outTangents, isClosed); },
   pointOnPath: function (pct, t) { return this.valueAtTime(t === undefined ? time : t).pointOnPath(pct); },
   tangentOnPath: function (pct, t) { return this.valueAtTime(t === undefined ? time : t).tangentOnPath(pct); },
   normalOnPath: function (pct, t) { return this.valueAtTime(t === undefined ? time : t).normalOnPath(pct); },
@@ -1452,50 +1457,69 @@ __global('thisProperty', function () { return __S.prop || (__S.prop = __mkProp(_
   __global(k, function () { return thisProperty[k]; });
 });
 
-function effect(k) { return thisLayer.effect(k); }
-function mask(k) { return thisLayer.mask(k); }
-function content(k) { return thisLayer.__group('contents').__get(k); }
-function toComp(p, t) { return thisLayer.toComp(p, t); }
-function fromComp(p, t) { return thisLayer.fromComp(p, t); }
-function toWorld(p, t) { return thisLayer.toWorld(p, t); }
-function fromWorld(p, t) { return thisLayer.fromWorld(p, t); }
-function toCompVec(p, t) { return thisLayer.toCompVec(p, t); }
-function fromCompVec(p, t) { return thisLayer.fromCompVec(p, t); }
-function toWorldVec(p, t) { return thisLayer.toWorldVec(p, t); }
-function fromWorldVec(p, t) { return thisLayer.fromWorldVec(p, t); }
-function sourceRectAtTime(t, e) { return thisLayer.sourceRectAtTime(t, e); }
-function sampleImage(p, r, e, t) { return thisLayer.sampleImage(p, r, e, t); }
+function effect$(k) { return thisLayer.effect(k); }
+function mask$(k) { return thisLayer.mask(k); }
+function content$(k) { return thisLayer.__group('contents').__get(k); }
+function toComp$(p, t) { return thisLayer.toComp(p, t); }
+function fromComp$(p, t) { return thisLayer.fromComp(p, t); }
+function fromCompToSurface$(p, t) { return thisLayer.fromCompToSurface(p, t); }
+function toWorld$(p, t) { return thisLayer.toWorld(p, t); }
+function fromWorld$(p, t) { return thisLayer.fromWorld(p, t); }
+function toCompVec$(p, t) { return thisLayer.toCompVec(p, t); }
+function fromCompVec$(p, t) { return thisLayer.fromCompVec(p, t); }
+function toWorldVec$(p, t) { return thisLayer.toWorldVec(p, t); }
+function fromWorldVec$(p, t) { return thisLayer.fromWorldVec(p, t); }
+function sourceRectAtTime$(t, e) { return thisLayer.sourceRectAtTime(t, e); }
+function sampleImage$(p, r, e, t) { return thisLayer.sampleImage(p, r, e, t); }
 // Through `__global`, not a function declaration: an expression may use `sourceTime` as its own
 // variable (`var sourceTime = …`), which a locked global function would drop.
 function __sourceTime(t) { return thisLayer.sourceTime(t); }
 __global('sourceTime', function () { return __sourceTime; });
 
-function wiggle(f, a, o, m, t) { return thisProperty.wiggle(f, a, o, m, t); }
-function temporalWiggle(f, a, o, m, t) { return thisProperty.temporalWiggle(f, a, o, m, t); }
-function smooth(w, s, t) { return thisProperty.smooth(w, s, t); }
-function loopOut(type, n) { return thisProperty.loopOut(type, n); }
-function loopIn(type, n) { return thisProperty.loopIn(type, n); }
-function loopOutDuration(type, d) { return thisProperty.loopOutDuration(type, d); }
-function loopInDuration(type, d) { return thisProperty.loopInDuration(type, d); }
-function valueAtTime(t) { return thisProperty.valueAtTime(t); }
-function velocityAtTime(t) { return thisProperty.velocityAtTime(t); }
-function speedAtTime(t) { return thisProperty.speedAtTime(t); }
-function key(n) { return thisProperty.key(n); }
-function nearestKey(t) { return thisProperty.nearestKey(t); }
-function points(t) { return thisProperty.points(t); }
-function inTangents(t) { return thisProperty.inTangents(t); }
-function outTangents(t) { return thisProperty.outTangents(t); }
-function isClosed() { return thisProperty.isClosed(); }
-function pointOnPath(pct, t) { return thisProperty.pointOnPath(pct, t); }
-function tangentOnPath(pct, t) { return thisProperty.tangentOnPath(pct, t); }
-function normalOnPath(pct, t) { return thisProperty.normalOnPath(pct, t); }
+function wiggle$(f, a, o, m, t) { return thisProperty.wiggle(f, a, o, m, t); }
+function temporalWiggle$(f, a, o, m, t) { return thisProperty.temporalWiggle(f, a, o, m, t); }
+function smooth$(w, s, t) { return thisProperty.smooth(w, s, t); }
+function loopOut$(type, n) { return thisProperty.loopOut(type, n); }
+function loopIn$(type, n) { return thisProperty.loopIn(type, n); }
+function loopOutDuration$(type, d) { return thisProperty.loopOutDuration(type, d); }
+function loopInDuration$(type, d) { return thisProperty.loopInDuration(type, d); }
+function valueAtTime$(t) { return thisProperty.valueAtTime(t); }
+function velocityAtTime$(t) { return thisProperty.velocityAtTime(t); }
+function speedAtTime$(t) { return thisProperty.speedAtTime(t); }
+function key$(n) { return thisProperty.key(n); }
+function nearestKey$(t) { return thisProperty.nearestKey(t); }
+function points$(t) { return thisProperty.points(t); }
+function inTangents$(t) { return thisProperty.inTangents(t); }
+function outTangents$(t) { return thisProperty.outTangents(t); }
+function isClosed$() { return thisProperty.isClosed(); }
+function pointOnPath$(pct, t) { return thisProperty.pointOnPath(pct, t); }
+function tangentOnPath$(pct, t) { return thisProperty.tangentOnPath(pct, t); }
+function normalOnPath$(pct, t) { return thisProperty.normalOnPath(pct, t); }
 // Without points only a path answers: formulas try `createPath()` to find out whether they sit on one.
-function createPath(p, i, o, c) {
-  // A path's own value comes as [points, in, out, closed]; no other value ends in a boolean.
-  var v = p === undefined ? thisProperty.value : null;
-  if (p === undefined && !(v instanceof __Path || Array.isArray(v) && typeof v[3] === 'boolean')) __err('createPath() needs points: this property is not a path');
-  return __createPath(p, i, o, c);
+function ownPath$(p, i, o, c) {
+  if (p === undefined && !(thisProperty.value instanceof __Path)) __err('createPath() needs points: this property is not a path');
+  return createPath$(p, i, o, c);
 }
+
+// The global functions under their public names, replaceable for the current evaluation like the
+// names above (`var effect = …`, `var length = …`). This file calls them by the names ending in `$`.
+(function (all) {
+  Object.keys(all).forEach(function (k) { __global(k, function () { return all[k]; }); });
+})({
+  add: add$, sub: sub$, mul: mul$, div: div$, clamp: clamp$, dot: dot$, cross: cross$, length: length$, normalize: normalize$,
+  lookAt: lookAt$, degreesToRadians: degreesToRadians$, radiansToDegrees: radiansToDegrees$, linear: linear$, ease: ease$,
+  easeIn: easeIn$, easeOut: easeOut$, bezier: bezier$, seedRandom: seedRandom$, random: random$, gaussRandom: gaussRandom$,
+  noise: noise$, timeToFrames: timeToFrames$, framesToTime: framesToTime$, timeToTimecode: timeToTimecode$,
+  timeToFeetAndFrames: timeToFeetAndFrames$, timeToCurrentFormat: timeToCurrentFormat$, posterizeTime: posterizeTime$,
+  rgbToHsl: rgbToHsl$, hslToRgb: hslToRgb$, hexToRgb: hexToRgb$, createPath: ownPath$, comp: comp$, footage: footage$,
+  effect: effect$, mask: mask$, content: content$, toComp: toComp$, fromComp: fromComp$, fromCompToSurface: fromCompToSurface$,
+  toWorld: toWorld$, fromWorld: fromWorld$, toCompVec: toCompVec$, fromCompVec: fromCompVec$, toWorldVec: toWorldVec$,
+  fromWorldVec: fromWorldVec$, sourceRectAtTime: sourceRectAtTime$, sampleImage: sampleImage$, wiggle: wiggle$,
+  temporalWiggle: temporalWiggle$, smooth: smooth$, loopOut: loopOut$, loopIn: loopIn$, loopOutDuration: loopOutDuration$,
+  loopInDuration: loopInDuration$, valueAtTime: valueAtTime$, velocityAtTime: velocityAtTime$, speedAtTime: speedAtTime$,
+  key: key$, nearestKey: nearestKey$, points: points$, inTangents: inTangents$, outTangents: outTangents$, isClosed: isClosed$,
+  pointOnPath: pointOnPath$, tangentOnPath: tangentOnPath$, normalOnPath: normalOnPath$
+});
 
 // ---------------------------------------------------------------------------------------------
 // Stack safety (#2124, #2125). A stack overflow aborts the whole app, so nothing a script does

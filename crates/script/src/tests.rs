@@ -2883,16 +2883,31 @@ fn a_legacy_blur_and_an_effects_compositing_options_are_readable() {
     assert_eq!(o.result, json!(["ADBE Gaussian Blur", 12, 0, 100, 2]));
 }
 
-/// A viewer option a script toggles from one press to the next, and the language numbers.
+/// A comp's `displayStartFrame`, a viewer option a script toggles from one press to the next, and the language numbers.
 #[test]
-fn view_options_and_the_language() {
+fn start_frame_and_view_options() {
     let mut s = session();
     let o = ok(
         &mut s,
-        "var c = app.project.items.addComp('F', 40, 30, 1, 2, 25); c.openInViewer(); var o = app.activeViewer.views[0].options; o.guidesLocked = !o.guidesLocked; \
-         [app.activeViewer.views[0].options.guidesLocked, app.language == Language.ENGLISH, Language.JAPANESE != Language.ENGLISH].join('|')",
+        "var c = app.project.items.addComp('F', 40, 30, 1, 2, 25); c.openInViewer(); c.displayStartFrame = 10; var o = app.activeViewer.views[0].options; o.guidesLocked = !o.guidesLocked; \
+         [c.displayStartFrame, c.displayStartTime, app.activeViewer.views[0].options.guidesLocked].join('|')",
     );
-    assert_eq!(o.result, json!("true|true|true"));
+    assert_eq!(o.result, json!("10|0.4|true"));
+}
+
+#[test]
+fn purge_targets_and_the_language() {
+    // Expected values measured in After Effects 2027.
+    let mut s = session();
+    let out = ok(
+        &mut s,
+        r#"
+        var bad; app.purge(PurgeTarget.UNDO_CACHES); app.purge(PurgeTarget.IMAGE_CACHES);
+        try { app.purge(3); bad = false; } catch (e) { bad = true; }
+        [PurgeTarget.ALL_CACHES, PurgeTarget.ALL_MEMORY_CACHES, bad, app.language == Language.ENGLISH, Language.JAPANESE != Language.ENGLISH];
+        "#,
+    );
+    assert_eq!(out.result, json!([1412, 1416, true, true, true]));
 }
 
 #[test]
@@ -2918,15 +2933,17 @@ fn a_comps_adaptive_sample_limit_reads_and_sets() {
     assert_eq!(out.result, json!([128, 64]));
 }
 
-/// `Project.autoFixExpressions`: only the quoted name in failing formulas changes, as in After
-/// Effects 2027.
+/// `CompItem.resolutionFactor`, and `Project.autoFixExpressions`: only the quoted name in
+/// failing formulas changes, as in After Effects 2027.
 #[test]
-fn auto_fix_expressions_changes_only_failing_formulas() {
+fn resolution_factor_and_auto_fix_expressions() {
     let mut s = session();
     let out = ok(
         &mut s,
         r#"
-        var c = app.project.items.addComp("R", 320, 240, 1, 5, 30);
+        var c = app.project.items.addComp("R", 320, 240, 1, 5, 30), res = [c.resolutionFactor];
+        c.resolutionFactor = [2, 2]; res.push(c.resolutionFactor);
+        [[0, 0], [100, 1], [1.5, 1], 2].forEach(function (v) { try { c.resolutionFactor = v; res.push("taken"); } catch (e) { res.push("refused"); } });
         var a = c.layers.addText("a"), b = c.layers.addText("b"), o = b.transform.opacity, r = b.transform.rotation, q = a.transform.opacity;
         a.name = "New";
         o.expression = 'thisComp.layer("Old").index';
@@ -2934,12 +2951,13 @@ fn auto_fix_expressions_changes_only_failing_formulas() {
         q.expression = '"Old"; 50';
         a.transform.rotation.expression = "thisComp.layer('The Old').index";
         app.project.autoFixExpressions("Old", "New");
-        [o.expression, r.expression, q.expression, a.transform.rotation.expression];
+        [res, o.expression, r.expression, q.expression, a.transform.rotation.expression];
         "#,
     );
     assert_eq!(
         out.result,
         json!([
+            [[1, 1], [2, 2], "refused", "refused", "refused", "refused"],
             "thisComp.layer(\"New\").index",
             "thisComp.layer(\"New\").index + thisComp.layer(\"Gone\").index",
             "\"Old\"; 50",
@@ -2998,10 +3016,23 @@ fn a_script_with_its_own_json_changes_nothing_for_effectcraft() {
 }
 
 #[test]
-fn the_screen_has_a_size() {
+fn localize_random_numbers_and_the_screen() {
     let mut s = session();
-    let o = ok(&mut s, r#"$.screens[0].right"#);
-    assert_eq!(o.result, json!(1920), "{:?}", o.error);
+    let o = ok(
+        &mut s,
+        r#"[localize("$$$/AE/Script/X=Create Nulls %1", "A"), localize("$$$/AE/NoDefault"), localize({ en: "Hi %1", de: "Hallo %1" }, "Ann") + localize("x"), generateRandomNumber() < 1, $.screens[0].right]"#,
+    );
+    assert_eq!(o.result, json!(["Create Nulls A", "$$$/AE/NoDefault", "Hi Annx", true, 1920]), "{:?}", o.error);
+}
+
+#[test]
+fn global_is_valid() {
+    let mut s = session();
+    let o = ok(
+        &mut s,
+        r#"var c = app.project.items.addComp("V", 10, 10, 1, 1, 30), l = c.layers.addNull(); var a = isValid(l); l.remove(); [a, isValid(l), isValid(null), isValid(c)]"#,
+    );
+    assert_eq!(o.result, json!([true, false, false, true]));
 }
 
 #[test]
@@ -3074,7 +3105,7 @@ fn program_folder_file_system_and_a_file_that_is_not_open() {
     let mut s = session();
     let o = ok(
         &mut s,
-        r#"var f = new File(Folder.startup.fsName + "/not_open.txt"); [Folder.appPackage.fsName === Folder.startup.fsName, Folder.fs === File.fs, ["Windows", "Macintosh", "Unix"].indexOf(File.fs) >= 0, f.write("x"), f.writeln("x"), f.error !== ""]"#,
+        r#"var f = new File(Folder.temp.fsName + "/not_open.txt"); [Folder.appPackage.fsName === Folder.startup.fsName, Folder.fs === File.fs, ["Windows", "Macintosh", "Unix"].indexOf(File.fs) >= 0, f.write("x"), f.writeln("x"), f.error !== ""]"#,
     );
     assert_eq!(o.result, json!([true, true, true, false, false, true]), "{:?}", o.error);
 }
@@ -3099,7 +3130,7 @@ fn folder_current_system_os_name() {
     let o = ok(
         &mut s,
         r#"
-        var before = Folder.current; Folder.current = Folder.startup; var set = Folder.current.fsName == Folder.startup.fsName;
+        var before = Folder.current; Folder.current = Folder.temp; var set = Folder.current.fsName == Folder.temp.fsName;
         [before === null || before instanceof Folder, set, typeof system.osName, system.osName.length > 0]
         "#,
     );

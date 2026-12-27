@@ -209,6 +209,7 @@ fn item(s: &Session, a: &J) -> R {
                         "selectedProperties": selected_props(s, cid, c),
                         "time": s.time_of(cid).seconds(),
                         "workAreaStart": c.work_area.0.seconds(), "workAreaDuration": (c.work_area.1 - c.work_area.0).seconds(),
+                        "guides": c.guides.iter().map(|g| json!({"vertical": g.vertical, "position": g.position, "percent": g.percent})).collect::<Vec<_>>(),
                         "bgColor": c.background, "displayStartTime": c.display_start.seconds(),
                         "hideShyLayers": c.hide_shy, "motionBlur": c.enable_motion_blur, "frameBlending": c.enable_frame_blending,
                         "draft3d": c.draft_3d, "shutterAngle": c.shutter_angle, "shutterPhase": c.shutter_phase,
@@ -218,7 +219,7 @@ fn item(s: &Session, a: &J) -> R {
                         "renderer": match c.renderer { effectcraft_project::Renderer::Classic3D => "ADBE Advanced 3d", effectcraft_project::Renderer::Advanced3D => "ADBE Calder" },
                         "open": s.state.open_comps.contains(&cid), "active": s.active_comp_id() == Some(cid),
                         "hasVideo": true, "hasAudio": c.layers.iter().any(|l| l.switches.audio && matches!(l.source, LayerSource::Footage { .. } | LayerSource::Comp { .. })),
-                        "posterTime": c.poster_time.seconds(),
+                        "posterTime": c.poster_time.seconds(), "resolutionFactor": c.resolution.factor().unwrap_or(1),
                     })
                     .as_object()
                     .cloned()

@@ -868,6 +868,18 @@ fn interpolation_orders_reversed_times_and_equal_times_give_value1() {
     assert_close!(f.num("linear(4, '10', '2', 0, 100)", 0.0), 25.0);
 }
 
+/// A range given backwards counts as the range from its lower to its higher end, as presets that
+/// come with After Effects rely on: `linear(time, outPoint, outPoint - 1, value, 0)` fades out.
+#[test]
+fn a_backwards_range_starts_at_its_lower_end() {
+    let f = fx();
+    assert_close!(f.num("linear(time, 2, 0, 0, 100)", 0.5), 25.0);
+    assert_close!(f.num("linear(time, 5, 4, 80, 0)", 3.0), 80.0);
+    assert_close!(f.num("linear(time, 5, 4, 80, 0)", 5.0), 0.0);
+    assert_close!(f.num("easeOut(time, 1, 0, 100, 0)", 0.0), 100.0);
+    assert_close!(f.num("easeIn(time, 1, 0, 100, 0)", 1.5), 0.0);
+}
+
 #[test]
 fn linear_three_args() {
     let f = fx();
@@ -1104,6 +1116,15 @@ fn a_setting_in_a_twirl_down_is_found_from_its_effect() {
 #[test]
 fn presets_written_for_after_effects_evaluate() {
     let f = fx();
+    // A property among a path's points is its value, not NaN.
+    let Value::Path(p) = f.ev(f.a, "masks/#1/path", "createPath([[0, transform.opacity], [10, 0], transform.scale], [], [], false)", 0.0).unwrap() else {
+        panic!()
+    };
+    assert_eq!(p.vertices[0], [0.0, f.num("transform.opacity.value", 0.0)]);
+    assert_eq!(p.vertices[2][0], f.num("transform.scale[0]", 0.0));
+    // A path's own value is a path too, as a script's spline may fall back to it.
+    let own = f.ev(f.a, "masks/#1/path", "try { nothing() } catch (e) { value }", 0.0);
+    assert!(matches!(&own, Ok(Value::Path(p)) if !p.vertices.is_empty()), "{own:?}");
     // Create Nulls From Paths walks to a path by its After Effects names.
     let first = |t: &str| f.num(&format!("{t}.points()[0][0]"), 0.0);
     assert_close!(first("thisLayer(\"ADBE Mask Parade\")(1)(\"ADBE Mask Shape\")"), first("mask(1).maskPath"));
@@ -1191,9 +1212,14 @@ fn effect_slider_reference() {
 }
 
 #[test]
-fn create_path_without_points_needs_a_path() {
+fn a_path_formula_reads_its_own_points() {
     let f = fx();
-    assert!(matches!(f.ev(f.a, "masks/#1/path", "createPath()", 0.0), Ok(Value::Path(p)) if p.vertices.len() == 4));
+    let Value::Path(own) = f.ev(f.a, "masks/#1/path", "value", 0.0).unwrap() else { panic!() };
+    let Value::Path(copy) = f.ev(f.a, "masks/#1/path", "createPath(); createPath(points(0), inTangents(), outTangents(), isClosed())", 0.0).unwrap() else {
+        panic!()
+    };
+    assert_eq!(copy.vertices, own.vertices);
+    assert_eq!(copy.closed, own.closed);
     assert!(f.err("createPath()").contains("not a path"));
 }
 
@@ -1833,6 +1859,7 @@ fn to_comp_and_from_comp() {
     // A: 20×20 solid, anchor (10, 10), position (50, 40).
     assert_eq!(f.pos("toComp([0, 0])", 0.0), [40.0, 30.0, 0.0]);
     assert_eq!(f.pos("fromComp([50, 40])", 0.0), [10.0, 10.0, 0.0]);
+    assert_eq!(f.pos("fromCompToSurface([50, 40])", 0.0), [10.0, 10.0, 0.0]);
     // Rotation keyed to 90° at 1 s.
     let p = f.pos("toComp([20, 10])", 1.0);
     assert!(close(p[0], 50.0) && close(p[1], 50.0), "{p:?}");
@@ -2012,6 +2039,19 @@ fn shadowing_layer_attribute_names_is_local() {
     assert_close!(f.num("width", 0.0), 20.0, 1e-9);
     assert_close!(f.num("function width() { return 4; }\nwidth() * 2", 0.0), 8.0);
     assert_close!(f.num("width", 0.0), 20.0, 1e-9);
+}
+
+#[test]
+fn shadowing_a_global_function_is_local() {
+    let f = fx();
+    // A rig names its control effect `effect`, and reads it from a function of its own.
+    let rig = "var effect = thisComp.layer('A').effect('Slider Control');\nfunction get(n) { try { return effect(n).value; } catch (e) { return -1; } }\nget('Slider') + effect('Slider').value";
+    assert_close!(f.ev(f.b, OPA, rig, 0.0).unwrap().as_f64(), 84.0);
+    assert_close!(f.num("var length = 6, key = 2, mask = 3, content = 4;\nlength * key + mask + content", 0.0), 19.0);
+    assert_close!(f.num("function clamp(x) { return x + 1; }\nclamp(5)", 0.0), 6.0);
+    // The next evaluation has the originals, and the library itself never uses a replacement.
+    assert_close!(f.num("length([3, 4]) + clamp(50, 0, 10)", 0.0), 15.0);
+    assert_close!(f.num("var sub = 1, div = 2, length = 3;\nnormalize([0, 5])[1]", 0.0), 1.0);
 }
 
 #[test]

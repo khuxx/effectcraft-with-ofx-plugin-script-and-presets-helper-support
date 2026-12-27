@@ -724,6 +724,8 @@ function __uiProto() {
       }
       return out;
     },
+    // Draws pending changes at once in After Effects; here the next frame shows them anyway.
+    update: function () {},
     // The first element below this one whose creation properties named it `name`.
     findElement: function (name) {
       for (const c of this.children || []) {

@@ -590,6 +590,13 @@ fn source_kinds_marker_keys_class_names_and_essential_properties() {
     );
     // (20: the length of "ADBE Layer Overrides" in the formula)
     assert_eq!(o.result, json!("ADBE Layer Overrides|1|1|Op|40|0|ADBE Opacity|S||Opacity,Op|20"), "{:?}", o.error);
+    // A null layer's source keeps a name, like the solid After Effects gives it.
+    let o = run_code(
+        &mut s,
+        "var n = app.project.activeItem.layers.addNull(); n.source.name = 'Ctrl'; [n.source.name, n.source.typeName, n.source.usedIn[0] === app.project.activeItem].join('|')",
+        "t.jsx",
+    );
+    assert_eq!(o.result, json!("Ctrl|Footage|true"), "{:?}", o.error);
 }
 
 #[test]
@@ -639,7 +646,17 @@ fn preference_types_exist() {
 }
 
 #[test]
-fn menu_ids_viewers_time_and_output_files() {
+fn the_file_access_pref() {
+    let mut s = session();
+    // Scripts read After Effects' file and network access preference.
+    let pref = "app.preferences.havePref('Main Pref Section', 'Pref_SCRIPTING_FILE_NETWORK_SECURITY') + '|' + app.preferences.getPrefAsLong('Main Pref Section', 'Pref_SCRIPTING_FILE_NETWORK_SECURITY')";
+    assert_eq!(run_code(&mut s, pref, "t.jsx").result, json!("true|0"));
+    s.execute("prefs.set", json!({"key": "scripting.allowScriptsWriteFiles", "value": true})).unwrap();
+    assert_eq!(run_code(&mut s, pref, "t.jsx").result, json!("true|1"));
+}
+
+#[test]
+fn menu_ids_guides_viewers_time_and_output_files() {
     let mut s = session();
     // A command found by name runs by its number, far above the numbers scripts hard-code.
     let o = run_code(
@@ -648,6 +665,12 @@ fn menu_ids_viewers_time_and_output_files() {
         "t.jsx",
     );
     assert_eq!(o.result, json!("2|true"), "{:?}", o.error);
+    let o = run_code(
+        &mut s,
+        "var c = app.project.activeItem; var i = c.addGuide(1, 40); c.addGuide(0, 30); c.setGuide(50, i); c.removeGuide(1); var g = c.guides; [g.length, g[0].orientationType, g[0].position].join('|')",
+        "t.jsx",
+    );
+    assert_eq!(o.result, json!("1|1|50"), "{:?}", o.error);
     // Menu items that run a command with bound parameters, and output-module file settings.
     let o = run_code(
         &mut s,
@@ -666,6 +689,12 @@ fn menu_ids_viewers_time_and_output_files() {
         "t.jsx",
     );
     assert_eq!(o.result, json!("true|true|1"), "{:?}", o.error);
+    let o = run_code(
+        &mut s,
+        "[timeToCurrentFormat(65.5, 24), timeToCurrentFormat(-1, 30), currentFormatToTime('0:01:05:12', 24), currentFormatToTime('48', 24, true)].join('|')",
+        "t.jsx",
+    );
+    assert_eq!(o.result, json!("0:01:05:12|-0:00:01:00|65.5|2"), "{:?}", o.error);
     // comp.time, as in After Effects: any time 0..10800 (past the end too), negative is an error.
     let o = run_code(
         &mut s,
@@ -765,16 +794,23 @@ w.show();
 #[test]
 fn scriptui_classes_find_element_and_frame_size() {
     let mut s = session();
-    // Controls name their class, findElement() finds named controls,
+    // Controls name their class, windows redraw on update(), findElement() finds named controls,
     // and a group may carry its own `items` property.
     let o = run_code(
         &mut s,
         "var w = new Window('palette', 'P'); var g = w.add('group'); g.items = ['x']; var b = g.add('button', undefined, 'B', {name: 'ok'}); \
-         w.show(); Object.prototype.toString.call(w) + '|' + Object.prototype.toString.call(g) + '|' + (w.findElement('ok') === b) + '|' + w.findElement('none')",
+         w.update(); w.show(); Object.prototype.toString.call(w) + '|' + Object.prototype.toString.call(g) + '|' + (w.findElement('ok') === b) + '|' + w.findElement('none')",
         "t.jsx",
     );
     assert_eq!(o.result, json!("[object Window]|[object Group]|true|null"), "{:?}", o.error);
     let o = run_code(&mut s, "var w = new Window('dialog'); w.add('button', undefined, 'x'); w.layout.layout(true); w.frameSize.width === w.size[0]", "t.jsx");
+    assert_eq!(o.result, json!(true), "{:?}", o.error);
+}
+
+#[test]
+fn the_users_folders() {
+    let mut s = session();
+    let o = run_code(&mut s, r#"Folder.temp !== null && Folder.userData !== null"#, "t.jsx");
     assert_eq!(o.result, json!(true), "{:?}", o.error);
 }
 
@@ -820,4 +856,11 @@ fn call_system_follows_the_file_access_pref() {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(o.result, json!("[\"a & b\"]|c|"), "{:?}", o.error);
     }
+}
+
+#[test]
+fn to_source() {
+    let mut s = session();
+    let o = run_code(&mut s, "[[1, 2.5].toSource(), ({a: [1, 'x'], 'b c': true}).toSource(), 'q'.toSource(), (3).toSource()].join('|')", "t.jsx");
+    assert_eq!(o.result, json!("[1, 2.5]|({a:[1, \"x\"], \"b c\":true})|(new String(\"q\"))|(new Number(3))"), "{:?}", o.error);
 }
