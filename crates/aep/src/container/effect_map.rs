@@ -52,6 +52,17 @@ impl Conv {
 }
 
 // After Effects' popup items as the corpus stores them (`pdnm`).
+/// Strobe Light, Warp, Detail-preserving Upscale and Selective Color (read from After Effects preset files).
+pub const STROBE_MODE: &[&str] = &["Operates On Color Only", "Makes Layer Transparent"];
+pub const STROBE_OPERATOR: &[&str] =
+    &["Copy", "Add", "Subtract", "Multiply", "Difference", "And", "Or", "Xor", "Lighter", "Darker", "Minimum", "Maximum", "Screen"];
+pub const WARP_STYLE: &[&str] =
+    &["Arc", "Arc Lower", "Arc Upper", "Arch", "Bulge", "Shell Lower", "Shell Upper", "Flag", "Wave", "Fish", "Rise", "FishEye", "Inflate", "Twist", "Squeeze"];
+pub const WARP_AXIS: &[&str] = &["Horizontal", "Vertical"];
+pub const SELECTIVE_METHOD: &[&str] = &["Relative", "Absolute"];
+pub const SELECTIVE_COLORS: &[&str] = &["Reds", "Yellows", "Greens", "Cyans", "Blues", "Magentas", "Whites", "Neutrals", "Blacks"];
+pub const UPSCALE_ALPHA: &[&str] = &["Detail-preserving", "Bicubic"];
+
 /// 368.
 pub const RAMP_SHAPE: &[&str] = &["Linear Ramp", "Radial Ramp"];
 /// 389.
@@ -392,6 +403,45 @@ pub const IDENTIFIER_DISPLAY: &[&str] = &["Colors", "Luma Matte", "Alpha Matte",
 
 /// The effects the importer converts.
 pub const EFFECTS: &[EffectMap] = &[
+    // Strobe Light (`pard` of a preset): the operators And, Or, Xor, Minimum and Maximum have no
+    // counterpart (reported).
+    fx(
+        "ADBE Strobe",
+        "ec.stylize.strobe",
+        &[
+            pm(1, K::Color, "strobeColor", Conv::Color),
+            pm(2, K::FixedSlider, "blendWithOriginal", Conv::Percent { valid_max: 100.0 }),
+            pm(3, K::FixedSlider, "strobeDuration", Conv::Plain { valid_max: 32000.0 }),
+            pm(4, K::FixedSlider, "strobePeriod", Conv::Plain { valid_max: 32000.0 }),
+            pm(5, K::FixedSlider, "randomStrobeProbability", Conv::Percent { valid_max: 100.0 }),
+            pm(6, K::Popup, "strobe", Conv::Popup { default: 1, items: STROBE_MODE }),
+            pm(7, K::Popup, "strobeOperator", Conv::Popup { default: 1, items: STROBE_OPERATOR }),
+            pm(8, K::IntSlider, "randomSeed", Conv::Plain { valid_max: 100_000.0 }),
+        ],
+    ),
+    // Warp (`pard` of a preset).
+    fx(
+        "ADBE WRPMESH",
+        "ec.distort.warp",
+        &[
+            pm(1, K::Popup, "warpStyle", Conv::Popup { default: 1, items: WARP_STYLE }),
+            pm(2, K::Popup, "warpAxis", Conv::Popup { default: 1, items: WARP_AXIS }),
+            pm(3, K::FloatSlider, "bend", Conv::Plain { valid_max: 100.0 }),
+            pm(4, K::FloatSlider, "horizontalDistortion", Conv::Plain { valid_max: 100.0 }),
+            pm(5, K::FloatSlider, "verticalDistortion", Conv::Plain { valid_max: 100.0 }),
+        ],
+    ),
+    // Detail-preserving Upscale (`pard` of a preset); 1 and 2 are the Fit buttons, whose match names end in 3 and 4.
+    fx(
+        "ADBE Upscale",
+        "ec.distort.upscale",
+        &[
+            pm(3, K::FloatSlider, "scale", Conv::Plain { valid_max: 30_000.0 }),
+            pm(4, K::FloatSlider, "reduceNoise", Conv::Percent { valid_max: 100.0 }),
+            pm(5, K::FloatSlider, "detail", Conv::Percent { valid_max: 100.0 }),
+            pm(6, K::Popup, "alpha", Conv::Popup { default: 2, items: UPSCALE_ALPHA }),
+        ],
+    ),
     // Tint (356-364): Map Black To, Map White To, Amount to Tint; 4 = Swap Colors (a button).
     fx(
         "ADBE Tint",
@@ -650,6 +700,51 @@ pub const EFFECTS: &[EffectMap] = &[
             pm(6, K::FloatSlider, "magentas", Conv::Plain { valid_max: 300.0 }),
             pm(7, K::Checkbox, "tint", Conv::Checkbox),
             pm(8, K::Color, "tintColor", Conv::Color),
+        ],
+    ),
+    // Selective Color (`pard` of a preset): 3-6 repeat the range chosen in Colors, the Details groups hold them all.
+    fx(
+        "ADBE SelectiveColor",
+        "ec.color.selectivecolor",
+        &[
+            pm(1, K::Popup, "method", Conv::Popup { default: 1, items: SELECTIVE_METHOD }),
+            pm(2, K::Popup, "colors", Conv::Popup { default: 1, items: SELECTIVE_COLORS }),
+            pm(9, K::FloatSlider, "details/reds/redsCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(10, K::FloatSlider, "details/reds/redsMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(11, K::FloatSlider, "details/reds/redsYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(12, K::FloatSlider, "details/reds/redsBlack", Conv::Plain { valid_max: 100.0 }),
+            pm(15, K::FloatSlider, "details/yellows/yellowsCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(16, K::FloatSlider, "details/yellows/yellowsMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(17, K::FloatSlider, "details/yellows/yellowsYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(18, K::FloatSlider, "details/yellows/yellowsBlack", Conv::Plain { valid_max: 100.0 }),
+            pm(21, K::FloatSlider, "details/greens/greensCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(22, K::FloatSlider, "details/greens/greensMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(23, K::FloatSlider, "details/greens/greensYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(24, K::FloatSlider, "details/greens/greensBlack", Conv::Plain { valid_max: 100.0 }),
+            pm(27, K::FloatSlider, "details/cyans/cyansCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(28, K::FloatSlider, "details/cyans/cyansMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(29, K::FloatSlider, "details/cyans/cyansYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(30, K::FloatSlider, "details/cyans/cyansBlack", Conv::Plain { valid_max: 100.0 }),
+            pm(33, K::FloatSlider, "details/blues/bluesCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(34, K::FloatSlider, "details/blues/bluesMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(35, K::FloatSlider, "details/blues/bluesYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(36, K::FloatSlider, "details/blues/bluesBlack", Conv::Plain { valid_max: 100.0 }),
+            pm(39, K::FloatSlider, "details/magentas/magentasCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(40, K::FloatSlider, "details/magentas/magentasMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(41, K::FloatSlider, "details/magentas/magentasYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(42, K::FloatSlider, "details/magentas/magentasBlack", Conv::Plain { valid_max: 100.0 }),
+            pm(45, K::FloatSlider, "details/whites/whitesCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(46, K::FloatSlider, "details/whites/whitesMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(47, K::FloatSlider, "details/whites/whitesYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(48, K::FloatSlider, "details/whites/whitesBlack", Conv::Plain { valid_max: 100.0 }),
+            pm(51, K::FloatSlider, "details/neutrals/neutralsCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(52, K::FloatSlider, "details/neutrals/neutralsMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(53, K::FloatSlider, "details/neutrals/neutralsYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(54, K::FloatSlider, "details/neutrals/neutralsBlack", Conv::Plain { valid_max: 100.0 }),
+            pm(57, K::FloatSlider, "details/blacks/blacksCyan", Conv::Plain { valid_max: 100.0 }),
+            pm(58, K::FloatSlider, "details/blacks/blacksMagenta", Conv::Plain { valid_max: 100.0 }),
+            pm(59, K::FloatSlider, "details/blacks/blacksYellow", Conv::Plain { valid_max: 100.0 }),
+            pm(60, K::FloatSlider, "details/blacks/blacksBlack", Conv::Plain { valid_max: 100.0 }),
         ],
     ),
     // Tritone (712, 718).
@@ -1268,6 +1363,9 @@ pub fn popup_alias(key: &str) -> Option<&'static str> {
         "rouge" => "red",
         "vert" => "green",
         "bleu" => "blue",
+        // English: Strobe Light's operators for our Lighten and Darken.
+        "lighter" => "lighten",
+        "darker" => "darken",
         // French: Levels' Clip to Output Black / White popups (`-0008`, `-0009`).
         "activé" => "on",
         "désactivé" => "off",
@@ -1307,6 +1405,25 @@ pub const LEVELS_VALUES: [&str; 25] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Strobe Light, Warp, Upscale and Selective Color: every setting named here is one of EffectCraft's effect, and
+    /// every item of its menus is one After Effects has (which has more for Strobe Light),
+    /// but for Upscale's Bilinear alpha: After Effects has Detail-preserving there.
+    #[test]
+    fn the_settings_read_from_preset_files_exist() {
+        for name in ["ADBE Strobe", "ADBE WRPMESH", "ADBE Upscale", "ADBE SelectiveColor"] {
+            let map = by_match_name(name).unwrap();
+            let spec = effectcraft_effects::find(map.effect).unwrap();
+            for p in map.params {
+                let own = spec.params.iter().find(|o| o.id == p.target).unwrap_or_else(|| panic!("{name}: {}", p.target));
+                if let (Conv::Popup { items, .. }, effectcraft_project::ParamUi::Popup { options }) = (p.conv, &own.ui) {
+                    let key = |s: &str| popup_alias(&popup_key(s)).map_or_else(|| popup_key(s), str::to_string);
+                    let missing: Vec<_> = options.iter().filter(|o| *o != "Bilinear" && !items.iter().any(|i| key(i) == key(o))).collect();
+                    assert!(missing.is_empty(), "{name}: {}: {missing:?}", p.target);
+                }
+            }
+        }
+    }
 
     /// The key as it was built before the borrowed form (the reference for the differential test).
     fn old_key(item: &str) -> String {
