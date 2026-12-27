@@ -1,7 +1,7 @@
 //! Shape layer contents: groups (nested, with their transform), rectangle, ellipse, polystar and
 //! bezier paths, fill, stroke, gradient fill and stroke, trim paths, round corners, merge paths,
-//! offset paths, repeater, pucker & bloat, twist, zig zag, wiggle paths and wiggle transform, with
-//! keyframes and expressions, into EffectCraft's shape model.
+//! offset paths, repeater, pucker & bloat, twist, zig zag, wiggle paths and wiggle transform, and
+//! stroke dashes, with keyframes and expressions, into EffectCraft's shape model.
 //!
 //! Every value of a shape item is stored as After Effects shows it (aep-format.md 3.9): sizes,
 //! positions, radii, widths and the group anchor in pixels, the group scale, every opacity, the
@@ -12,7 +12,7 @@
 //! paints the paths above it in its group).
 //!
 //! Not imported, and reported in [`LossCategory::ShapeLayers`]: items other than the ones above
-//! stroke dashes, taper and wave with set values,
+//! stroke taper and wave with set values,
 //! blend modes and composite order of items, shape directions, the colour stops of a gradient
 //! (the default white-to-black arrives; the stops of 480 / 519 have no record), and the material
 //! options of extruded shapes.
@@ -20,7 +20,7 @@
 use crate::{Layer as AepLayer, PropGroup as AepGroup, PropNode, Property as AepProp, ShapePath as AepPath};
 use effectcraft_keyframe::{Gradient, ShapePath, Value};
 use effectcraft_project::build::{self, Ids};
-use effectcraft_project::{Node, PropGroup};
+use effectcraft_project::{Node, ParamUi, PropGroup};
 
 use crate::import::masks::{NO_VERTICES, import_path_keys, to_path};
 use crate::import::props::{Kind, import_expression, import_keys};
@@ -396,8 +396,36 @@ fn set_all(target: &mut PropGroup, what: &str, props: &[(&str, &str, Kind)], als
     unknown(g, &known, what, cx);
 }
 
-/// Opacity, width, cap, join, miter limit of a stroke or gradient stroke; dashes, taper and wave
-/// are reported when they hold values.
+/// Stroke dashes. After Effects lists all three Dash/Gap pairs; one not added with "+" is in the
+/// default state and holds 10, which is no dash.
+fn dashes(d: &mut PropGroup, g: &AepGroup<'_, '_>, cx: &mut Cx<'_, '_>) {
+    let on = |m: &str| matches!(g.get(m), Some(PropNode::Property(p)) if stored(&p));
+    for ((dm, gm), k) in build::EXTRA_DASHES.iter().zip(2..) {
+        if on(&format!("ADBE Vector Stroke Dash {k}")) {
+            // Before Offset, which stays last. A gap not added is as long as its dash (0 here).
+            let at = d.children.iter().position(|n| n.match_id() == "offset").unwrap_or(d.children.len());
+            let pair = [(*dm, format!("Dash {k}")), (*gm, format!("Gap {k}"))]
+                .map(|(id, name)| Node::from(cx.ids.prop(id, &name, Value::Scalar(0.0)).with_ui(ParamUi::Pixels)));
+            d.children.splice(at..at, pair);
+        }
+    }
+    for (id, m) in [
+        ("dash", "ADBE Vector Stroke Dash 1"),
+        ("gap", "ADBE Vector Stroke Gap 1"),
+        ("dash2", "ADBE Vector Stroke Dash 2"),
+        ("gap2", "ADBE Vector Stroke Gap 2"),
+        ("dash3", "ADBE Vector Stroke Dash 3"),
+        ("gap3", "ADBE Vector Stroke Gap 3"),
+        ("offset", "ADBE Vector Stroke Offset"),
+    ] {
+        if on(m) {
+            set(d, id, g, m, Kind::Number, cx);
+        }
+    }
+}
+
+/// Opacity, width, cap, join, miter limit and dashes of a stroke or gradient stroke; taper and
+/// wave are reported when they hold values.
 fn stroke_common(s: &mut PropGroup, g: &AepGroup<'_, '_>, cx: &mut Cx<'_, '_>) {
     set(s, "opacity", g, "ADBE Vector Stroke Opacity", Kind::Number, cx);
     set(s, "width", g, "ADBE Vector Stroke Width", Kind::Number, cx);
@@ -411,7 +439,10 @@ fn stroke_common(s: &mut PropGroup, g: &AepGroup<'_, '_>, cx: &mut Cx<'_, '_>) {
         set(s, id, g, m, Kind::EffectPopup(3), cx);
     }
     set(s, "miter", g, "ADBE Vector Stroke Miter Limit", Kind::Number, cx);
-    for (m, what) in [("ADBE Vector Stroke Dashes", "dashes"), ("ADBE Vector Stroke Taper", "taper"), ("ADBE Vector Stroke Wave", "wave")] {
+    if let (Some(PropNode::Group(sub)), Some(d)) = (g.get("ADBE Vector Stroke Dashes"), s.sub_mut("dashes")) {
+        dashes(d, &sub, cx);
+    }
+    for (m, what) in [("ADBE Vector Stroke Taper", "taper"), ("ADBE Vector Stroke Wave", "wave")] {
         if let Some(PropNode::Group(sub)) = g.get(m)
             && sub.entries().iter().any(|e| !matches!(e.node, PropNode::Property(p) if !stored(&p)))
         {
@@ -604,6 +635,32 @@ mod tests {
         let (mut next, mut col) = (1, Collector::default());
         check(&g, match_name, "it", &mut Cx { what: "L", tm: &tm, ids: &mut Ids(&mut next), col: &mut col });
         col.finish().losses.iter().map(|l| l.count).sum()
+    }
+
+    /// A Dash/Gap pair that was not added with "+" is in the default state and holds 10: no dash.
+    #[test]
+    fn only_added_dashes_arrive() {
+        let mut entries = vec![];
+        for (m, tdsb, v) in [
+            ("ADBE Vector Stroke Dash 1", 1, 40.0),
+            ("ADBE Vector Stroke Gap 1", 3, 10.0),
+            ("ADBE Vector Stroke Dash 2", 1, 7.0),
+            ("ADBE Vector Stroke Gap 2", 1, 9.0),
+            ("ADBE Vector Stroke Dash 3", 3, 10.0),
+            ("ADBE Vector Stroke Offset", 1, 5.0),
+        ] {
+            if let crate::Body::List { children, .. } = group_with(m, tdsb, v).body {
+                entries.extend(children);
+            }
+        }
+        let chunk = Chunk::list(*b"tdgp", entries);
+        let g = AepGroup::from_chunk(&chunk).unwrap();
+        let tm = TimeMap { timescale: 30, frame_duration: 1, rate: crate::import::time::frame_rate(30, 1).unwrap() };
+        let (mut next, mut col) = (1, Collector::default());
+        let mut stroke = build::shape_stroke(&mut Ids(&mut next), [1.0; 4], 2.0);
+        dashes(stroke.sub_mut("dashes").unwrap(), &g, &mut Cx { what: "L", tm: &tm, ids: &mut Ids(&mut next), col: &mut col });
+        let got: Vec<_> = stroke.sub("dashes").unwrap().props().map(|p| (p.match_id.as_str(), p.value.as_f64())).collect();
+        assert_eq!(got, [("dash", 40.0), ("gap", 0.0), ("dash2", 7.0), ("gap2", 9.0), ("offset", 5.0)]);
     }
 
     /// #3087: a guide rectangle's Shape Direction recorded in the default state (`tdsb` 3, holding
