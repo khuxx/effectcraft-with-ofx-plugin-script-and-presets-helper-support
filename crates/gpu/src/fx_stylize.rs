@@ -221,19 +221,19 @@ fn spherize(e: &mut Enc, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
     warp(e, 2, |p| p.f[0] = [c.0 as f32, c.1 as f32, r as f32, 0.0], b, None)
 }
 
-fn polar(e: &mut Enc, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
+fn polar(e: &mut Enc, ctx: &EffectCtx, mut b: GBuf) -> Option<GBuf> {
     let amt = ctx.params.f("interpolation") / 100.0;
-    let to_polar = ctx.params.e("conversion") == 1;
-    let (w, h) = (b.img.width as f64, b.img.height as f64);
-    let (cx, cy) = (w / 2.0, h / 2.0);
-    let rmax = cx.min(cy);
+    let to_polar = ctx.params.e("conversion") == 0;
+    cover_layer(e, ctx, &mut b)?;
+    let (x0, y0, w, h) = layer_rect(ctx, &b);
+    let radius = if to_polar { w.min(h) / 2.0 } else { w.hypot(h) / 2.0 };
     warp(
         e,
         3,
         |p| {
             p.u[0][1] = to_polar as u32;
-            p.f[0] = [w as f32, h as f32, cx as f32, cy as f32];
-            p.f[1] = [rmax as f32, amt as f32, 0.0, 0.0];
+            p.f[0] = [x0 as f32, y0 as f32, w as f32, h as f32];
+            p.f[1] = [radius as f32, amt as f32, 0.0, 0.0];
         },
         b,
         None,

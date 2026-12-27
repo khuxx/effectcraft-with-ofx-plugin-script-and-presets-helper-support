@@ -1445,6 +1445,22 @@ pub fn reads_param_history(id: &str) -> bool {
     matches!(id, "ec.sim.ccparticleworld" | "ec.sim.ccparticlesystems2" | "ec.sim.ccmrmercury" | "ec.sim.particleplayground")
 }
 
+/// An effect's own opacity (0 to 100): how much of its result shows over what it was given. Only
+/// instances that need it have the property (an imported effect); it renders on the CPU.
+pub const EFFECT_OPACITY: &str = "effectOpacity";
+
+/// Blend an effect's result `out` with the picture it was given, by its opacity `k` (0 to 1).
+pub fn fade(out: &mut Buf, input: &Buf, k: f32) {
+    use rayon::iter::ParallelIterator;
+    // An effect may have grown the buffer: the input keeps its place.
+    let (dx, dy) = ((out.offset[0] - input.offset[0]).round() as i64, (out.offset[1] - input.offset[1]).round() as i64);
+    out.img.rows_mut().for_each(|(y, row)| {
+        for (x, px) in row.iter_mut().enumerate() {
+            *px = util::lerp4(input.img.get(x as i64 - dx, y as i64 - dy), *px, k);
+        }
+    });
+}
+
 /// Run an effect on a buffer.
 pub fn apply(spec: &EffectSpec, ctx: &EffectCtx, buf: Buf) -> Buf {
     (spec.render)(ctx, buf)

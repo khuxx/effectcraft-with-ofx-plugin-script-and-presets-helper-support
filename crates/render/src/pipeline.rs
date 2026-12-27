@@ -805,11 +805,14 @@ impl<'a> Renderer<'a> {
         let Some(fx) = layer.effects() else { return false };
         let first = fx.groups().filter(|g| g.enabled).find_map(|g| match &g.kind {
             GroupKind::Effect { effect } => {
-                effectcraft_effects::find(effect).filter(|s| !effectcraft_effects::audio_fx::is_audio_effect(s.id) && !s.id.starts_with("ec.control."))
+                let s = effectcraft_effects::find(effect).filter(|s| !effectcraft_effects::audio_fx::is_audio_effect(s.id) && !s.id.starts_with("ec.control."));
+                s.map(|s| (g, s))
             }
             _ => None,
         });
-        first.is_some_and(|s| !(s.gpu && self.active_accel().is_some_and(|a| a.supports_effect(s.id))))
+        first.is_some_and(|(g, s)| {
+            !(s.gpu && g.prop(effectcraft_effects::EFFECT_OPACITY).is_none() && self.active_accel().is_some_and(|a| a.supports_effect(s.id)))
+        })
     }
 
     /// The accelerator to use for this render, if any (see [`Backend`]).
@@ -1210,7 +1213,9 @@ impl<'a> Renderer<'a> {
             .filter(|(_, _, s)| !effectcraft_effects::audio_fx::is_audio_effect(s.id))
             .collect();
         let accel = self.active_accel();
-        let on_gpu = |s: &effectcraft_effects::EffectSpec| s.gpu && accel.is_some_and(|a| a.supports_effect(s.id));
+        let on_gpu = |g: &effectcraft_project::PropGroup, s: &effectcraft_effects::EffectSpec| {
+            s.gpu && g.prop(effectcraft_effects::EFFECT_OPACITY).is_none() && accel.is_some_and(|a| a.supports_effect(s.id))
+        };
         let mut k = 0;
         let mut previous_control = false;
         while k < stack.len() {
@@ -1218,13 +1223,10 @@ impl<'a> Renderer<'a> {
             // Expression controls (pass-through) right before a CPU effect stay here: on the
             // accelerator they would upload the frame only to read it straight back.
             let controls = stack[k..].iter().take_while(|(_, _, s)| s.id.starts_with("ec.control.")).count();
-            let controls_then_cpu = controls > 0 && stack.get(k + controls).is_some_and(|(_, _, s)| !on_gpu(s));
+            let controls_then_cpu = controls > 0 && stack.get(k + controls).is_some_and(|(_, g, s)| !on_gpu(g, s));
             // A run of GPU effects goes to the accelerator in one go.
-            if let Some(a) = accel
-                && on_gpu(spec)
-                && !controls_then_cpu
-            {
-                let run: Vec<_> = stack[k..].iter().take_while(|(_, _, s)| s.gpu && a.supports_effect(s.id)).collect();
+            if on_gpu(g, spec) && !controls_then_cpu {
+                let run: Vec<_> = stack[k..].iter().take_while(|(_, g, s)| on_gpu(g, s)).collect();
                 let params: Vec<Params> = run.iter().map(|(_, g, _)| self.effect_params(ctx, layer, g)).collect();
                 let hosts: Vec<_> = run.iter().map(|(i, _, s)| FxHost { index: *i, original: original_for(*i, s), ..host }).collect();
                 let steps: Vec<FxStep> = run
@@ -1259,6 +1261,7 @@ impl<'a> Renderer<'a> {
             let host = FxHost { index: i, original: original_for(i, spec), ..host };
             let env = EffectEnv { host: Some(&host), effect_index: i, ..env };
             let ectx = EffectCtx { params: &params, time: lt.seconds(), layer_size, seed: g.uid as u32, adjustment, env };
+            let opacity = g.prop(effectcraft_effects::EFFECT_OPACITY).map(|p| (ctx.value(layer, p).as_f64() / 100.0).clamp(0.0, 1.0) as f32);
             let t0 = web_time::Instant::now();
             // Built-in expression controls pass pixels through. Keep the first integer
             // conversion (the input may be off-grid), then reuse it until the run ends.
@@ -1266,7 +1269,11 @@ impl<'a> Renderer<'a> {
             let quantize = !(control && previous_control);
             previous_control = control;
             target.cpu(&mut |buf| {
+                let input = opacity.is_some().then(|| buf.clone());
                 let mut buf = effectcraft_effects::apply(spec, &ectx, buf);
+                if let (Some(k), Some(input)) = (opacity, &input) {
+                    effectcraft_effects::fade(&mut buf, input, k);
+                }
                 if quantize {
                     self.pipe.quantize(&mut buf.img);
                 }

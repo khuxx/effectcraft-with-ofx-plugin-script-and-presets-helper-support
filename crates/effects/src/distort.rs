@@ -268,22 +268,25 @@ fn offset(ctx: &EffectCtx, mut b: Buf) -> Buf {
 
 fn polar(ctx: &EffectCtx, mut b: Buf) -> Buf {
     let amt = ctx.params.f("interpolation") / 100.0;
-    let to_polar = ctx.params.e("conversion") == 1;
-    let (w, h) = (b.img.width as f64, b.img.height as f64);
-    let (cx, cy) = (w / 2.0, h / 2.0);
-    let rmax = cx.min(cy);
-    b.img = remap(&b.img, true, |x, y| {
+    let to_polar = ctx.params.e("conversion") == 0;
+    if !ctx.adjustment {
+        b.pad(crate::util::layer_cover_pad(ctx, [b.img.width, b.img.height], b.offset, b.scale));
+    }
+    let (x0, y0, w, h) = layer_rect(ctx, &b);
+    let (cx, cy) = (x0 + w / 2.0, y0 + h / 2.0);
+    // As measured in After Effects 2027: Rect to Polar bends the layer into a disc as wide as its
+    // shorter side, the top edge at the centre and the left edge pointing up, then on to the left.
+    // Polar to Rect unrolls a circle through the corners, from the left clockwise, its centre on top.
+    let radius = if to_polar { w.min(h) / 2.0 } else { w.hypot(h) / 2.0 };
+    b.img = remap(&b.img, false, |x, y| {
         let (px, py) = if to_polar {
-            // output is polar: angle → x, radius → y
-            let dx = x - cx;
-            let dy = y - cy;
-            let a = dx.atan2(-dy).rem_euclid(std::f64::consts::TAU);
-            let r = (dx * dx + dy * dy).sqrt() / rmax;
-            (a / std::f64::consts::TAU * w, h - r * h)
+            let (dx, dy) = (x - cx, y - cy);
+            let a = (-dx).atan2(-dy).rem_euclid(std::f64::consts::TAU);
+            (x0 + a / std::f64::consts::TAU * w, y0 + dx.hypot(dy) / radius * h)
         } else {
-            let a = x / w * std::f64::consts::TAU;
-            let r = (h - y) / h * rmax;
-            (cx + r * a.sin(), cy - r * a.cos())
+            let (s, c) = ((x - x0) / w * std::f64::consts::TAU).sin_cos();
+            let r = (y - y0) / h * radius;
+            (cx - r * c, cy - r * s)
         };
         (x + (px - x) * amt, y + (py - y) * amt)
     });

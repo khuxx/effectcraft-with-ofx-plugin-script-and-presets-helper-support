@@ -1844,6 +1844,20 @@ fn set_channels_keeps_a_source_over_a_3d_receiver_wider_than_its_effect_domain()
 }
 
 #[test]
+fn effect_opacity_blends_the_effect_with_its_input() {
+    let (mut p, cid, comp) = setup();
+    let mut l = solid(&mut p, &comp, [1.0, 0.0, 0.0], 200, 100);
+    add_effect_200(&mut p, &mut l, "ec.channel.invert", &[]);
+    let opacity = effectcraft_project::Property::new(p.next_id, effectcraft_effects::EFFECT_OPACITY, "Effect Opacity", Value::Scalar(25.0));
+    p.next_id += 1;
+    let Some(effectcraft_project::Node::Group(g)) = l.props.sub_mut("effects").unwrap().children.first_mut() else { panic!("no effect") };
+    g.children.push(opacity.into());
+    p.comp_mut(cid).unwrap().layers.push(l);
+    let px = render_frame(&p, cid, Tick::ZERO, 1.0).get(50, 50);
+    assert!((px[0] - 0.75).abs() < 0.01 && (px[1] - 0.25).abs() < 0.01, "{px:?}");
+}
+
+#[test]
 fn set_matte_self_source_and_masks_precede_effects() {
     for source in [0, 1] {
         let (mut p, cid, comp) = setup();

@@ -212,8 +212,8 @@ fn fxs_point(@builtin(global_invocation_id) gid: vec3<u32>) {
 // u[0].x = mode (all sample bilinear, transparent outside, unless noted):
 //  1 Mirror (distort::mirror): f[0] = (cx, cy, nx, ny)
 //  2 Spherize (distort::spherize): f[0] = (cx, cy, radius)
-//  3 Polar Coordinates (distort::polar, edges repeated): u[0].y = to polar;
-//    f[0] = (w, h, cx, cy); f[1] = (rmax, interpolation)
+//  3 Polar Coordinates (distort::polar): u[0].y = to polar; f[0] = layer rect (x, y, w, h);
+//    f[1] = (radius, interpolation)
 //  4 CC Slant (distort3::cc_slant): f[0] = (floor x, floor y, 1 / height, slant); f[1].x = x scale
 //  5 CC Smear (distort3::cc_smear): f[0] = (from x, from y, dx, dy); f[1] = (len, reach, radius)
 //  6 CC Split (distort3::split_impl): f[0] = (ax, ay, ux, uy); f[1] = (len, split 1, split 2, reach)
@@ -310,7 +310,6 @@ fn fxs_warp(@builtin(global_invocation_id) gid: vec3<u32>) {
     let x = q.x;
     let y = q.y;
     var s = q;
-    var clamped = false;
     switch P.u[0].x {
         case 1u: {
             let n = P.f[0].zw;
@@ -332,24 +331,19 @@ fn fxs_warp(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
         }
         case 3u: {
-            clamped = true;
-            let w = P.f[0].x;
-            let h = P.f[0].y;
-            let cx = P.f[0].z;
-            let cy = P.f[0].w;
-            let rmax = P.f[1].x;
+            let o = P.f[0].xy;
+            let size = P.f[0].zw;
+            let c = o + size * 0.5;
+            let radius = P.f[1].x;
             var pp: vec2<f32>;
             if (P.u[0].y != 0u) {
-                let dx = x - cx;
-                let dy = y - cy;
-                let a0 = atan2(dx, -dy);
+                let d = q - c;
+                let a0 = atan2(-d.x, -d.y);
                 let a = a0 - floor(a0 / FXS_TAU) * FXS_TAU;
-                let r = sqrt(dx * dx + dy * dy) / rmax;
-                pp = vec2<f32>(a / FXS_TAU * w, h - r * h);
+                pp = o + vec2<f32>(a / FXS_TAU, length(d) / radius) * size;
             } else {
-                let a = x / w * FXS_TAU;
-                let r = (h - y) / h * rmax;
-                pp = vec2<f32>(cx + r * sin(a), cy - r * cos(a));
+                let a = (x - o.x) / size.x * FXS_TAU;
+                pp = c - vec2<f32>(cos(a), sin(a)) * ((y - o.y) / size.y * radius);
             }
             let amt = P.f[1].y;
             s = vec2<f32>(x + (pp.x - x) * amt, y + (pp.y - y) * amt);
@@ -553,11 +547,7 @@ fn fxs_warp(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         default: {}
     }
-    if (clamped) {
-        textureStore(out, p, sample_bilinear_clamped(src, s.x, s.y));
-    } else {
-        textureStore(out, p, sample_bilinear(src, s.x, s.y));
-    }
+    textureStore(out, p, sample_bilinear(src, s.x, s.y));
 }
 
 // ---------------------------------------------------------------- CC Flo Motion (distort4::flo_motion)

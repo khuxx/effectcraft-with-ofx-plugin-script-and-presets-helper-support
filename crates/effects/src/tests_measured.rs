@@ -38,6 +38,22 @@ fn check(id: &str, set: &[(&str, Value)], points: &[((i64, i64), Option<(f64, f6
 }
 
 #[test]
+fn polar_coordinates() {
+    let set = |full: f64, kind: u32| [("interpolation", num(full)), ("conversion", Value::Enum(kind))];
+    check(
+        "ec.distort.polar",
+        &set(100.0, 0),
+        &[((160, 180), Some((160.0, 320.0))), ((400, 180), Some((480.0, 160.0))), ((320, 300), Some((320.0, 240.0))), ((120, 180), None), ((5, 5), None)],
+    );
+    check(
+        "ec.distort.polar",
+        &set(100.0, 1),
+        &[((0, 180), Some((136.0, 180.0))), ((320, 30), Some((351.0, 180.0))), ((120, 180), Some((250.0, 10.0))), ((160, 180), None)],
+    );
+    check("ec.distort.polar", &set(50.0, 0), &[((80, 180), Some((120.0, 330.0))), ((40, 180), None)]);
+}
+
+#[test]
 fn kaleidoscope() {
     let at = [(0, 180), (128, 180), (176, 180), (320, 60)];
     for (kind, want) in [
