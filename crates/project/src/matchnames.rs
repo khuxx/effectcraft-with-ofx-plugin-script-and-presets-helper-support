@@ -407,6 +407,8 @@ pub const EFFECTS: &[(&str, &str)] = &[
     ("ec.distort.polar", "ADBE Polar Coordinates"),
     ("ec.distort.opticscompensation", "ADBE Optics Compensation"),
     ("ec.distort.magnify", "ADBE Magnify"),
+    ("ec.distort.upscale", "ADBE Upscale"),
+    ("ec.distort.warp", "ADBE WRPMESH"),
     ("ec.distort.warpstabilizer", "ADBE SubspaceStabilizer"),
     ("ec.distort.puppet", "ADBE FreePin3"),
     ("ec.generate.fill", "ADBE Fill"),
