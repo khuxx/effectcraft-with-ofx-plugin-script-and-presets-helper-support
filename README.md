@@ -37,7 +37,7 @@ It is EffectCraft's `main` of 27 December 2026 plus these pull requests:
 | **Presets** | [#5805](https://github.com/storytold/effectcraft/pull/5805) a helper can answer with a whole preset |
 | **Scripts** | [#5763](https://github.com/storytold/effectcraft/pull/5763) names, order and units, [#5768](https://github.com/storytold/effectcraft/pull/5768) paint and puppet, [#5769](https://github.com/storytold/effectcraft/pull/5769) viewer, menu numbers and project, [#5770](https://github.com/storytold/effectcraft/pull/5770) older JavaScript, [#5772](https://github.com/storytold/effectcraft/pull/5772) script windows, [#5773](https://github.com/storytold/effectcraft/pull/5773) files and folders, [#5775](https://github.com/storytold/effectcraft/pull/5775) system commands |
 | **Expressions** | [#5759](https://github.com/storytold/effectcraft/pull/5759) names and functions, [#5760](https://github.com/storytold/effectcraft/pull/5760) faster expressions |
-| **Text, effects, camera, keyframes** | [#5735](https://github.com/storytold/effectcraft/pull/5735) text animators, [#5741](https://github.com/storytold/effectcraft/pull/5741) 16 effects, [#5757](https://github.com/storytold/effectcraft/pull/5757) time effects on adjustment layers, [#5736](https://github.com/storytold/effectcraft/pull/5736) camera blur, [#5740](https://github.com/storytold/effectcraft/pull/5740) keyframe speed, [#5738](https://github.com/storytold/effectcraft/pull/5738) resizing a composition, [#5774](https://github.com/storytold/effectcraft/pull/5774) small differences |
+| **Text, effects, camera, keyframes** | [#5735](https://github.com/storytold/effectcraft/pull/5735) text animators, [#5741](https://github.com/storytold/effectcraft/pull/5741) sixteen changed effects, [#5757](https://github.com/storytold/effectcraft/pull/5757) time effects on adjustment layers, [#5736](https://github.com/storytold/effectcraft/pull/5736) camera blur, [#5740](https://github.com/storytold/effectcraft/pull/5740) keyframe speed, [#5738](https://github.com/storytold/effectcraft/pull/5738) resizing a composition, [#5774](https://github.com/storytold/effectcraft/pull/5774) small differences |
 | **After Effects projects (`.aep`)** | [#5761](https://github.com/storytold/effectcraft/pull/5761) shapes, [#5762](https://github.com/storytold/effectcraft/pull/5762) text, lights and effects |
 
 A few small parts are only here and in none of these, because other people's open pull requests already do them in
@@ -54,7 +54,7 @@ Tested on Windows 11 with both helpers, on 27 and 28 December 2026. macOS and Li
 |---|---|
 | Scripts | 427 buttons, settings and windows of After Effects scripts, plus the Duik tools: same result as in the version the pull requests were made from |
 | Presets | 1,142 `.ffx` presets load without an error |
-| OpenFX plug-ins | 12 plug-in buttons, 23 effects and 52 presets: none is wrong that was right before |
+| OpenFX plug-ins | 12 plug-in buttons, 52 presets and 23 plug-in effects: none is wrong that was right before |
 | EffectCraft's own tests | 9,465 passed. 23 failed, and those fail in the unchanged EffectCraft on the same PC too |
 
 ## Licence
@@ -64,4 +64,4 @@ The same as EffectCraft: [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), wit
 
 Put together by [@khuxx](https://github.com/khuxx), mostly written with Claude Code.
 
-What EffectCraft itself can do: [its own readme](https://github.com/storytold/effectcraft#readme).
+What EffectCraft itself can do, with its 308 effects: [its own readme](https://github.com/storytold/effectcraft#readme).
