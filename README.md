@@ -18,7 +18,7 @@ EffectCraft loads plug-ins, scripts and presets through helpers: small programs 
 | OpenFX helper | OpenFX plug-ins (`.ofx`) | [glumbis/ec-extension-ofx](https://github.com/glumbis/ec-extension-ofx) |
 | EC Script and Preset Helper | After Effects scripts (`.jsx`, `.jsxbin`) and presets (`.ffx`) | [khuxx/ec-script-and-preset-helper](https://github.com/khuxx/ec-script-and-preset-helper) |
 
-After Effects plug-ins (`.aex`) don't work with this version.
+After Effects plug-ins (`.aex`) don't work with this version, so a preset that uses one loads without that effect's look.
 
 ## Build and use
 
@@ -42,13 +42,20 @@ It is EffectCraft's `main` of 27 December 2026 plus these pull requests:
 
 A few small parts are only here and in none of these, because other people's open pull requests already do them in
 EffectCraft: stroke dashes, light shadows, four effects from `.aep` files (Strobe Light, Warp, Detail-preserving Upscale and
-Selective Color), and script functions such as `localize`, `toSource`, `isValid` and guides.
+Selective Color), Polar Coordinates, Effect Opacity, and script functions such as `localize`, `toSource`, `isValid` and guides.
 
 When a pull request is merged into EffectCraft, you don't need this copy for that part any more.
 
 ## What was tested
 
-@TESTED@
+Tested on Windows 11 with both helpers, on 27 and 28 December 2026. macOS and Linux are not tested yet.
+
+| Part | Result |
+|---|---|
+| Scripts | 427 buttons, settings and windows of After Effects scripts, plus the Duik tools: same result as in the version the pull requests were made from |
+| Presets | 1,142 `.ffx` presets load without an error |
+| OpenFX plug-ins | 12 plug-in buttons, 23 effects and 52 presets: none is wrong that was right before |
+| EffectCraft's own tests | 9,465 passed. 23 failed, and those fail in the unchanged EffectCraft on the same PC too |
 
 ## Licence
 
