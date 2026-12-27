@@ -80,6 +80,15 @@ impl Exchange {
         // frame out to disk (the Windows counterpart of /dev/shm).
         #[cfg(windows)]
         std::os::windows::fs::OpenOptionsExt::attributes(&mut opts, 0x100);
+        // Files left when EffectCraft or a helper was killed or crashed (`Drop` did not run then)
+        // are removed once per process. Not FILE_FLAG_DELETE_ON_CLOSE: a helper that opens the
+        // file without FILE_SHARE_DELETE could not open it then.
+        #[cfg(windows)]
+        {
+            static SWEPT: std::sync::Once = std::sync::Once::new();
+            let d = dir.clone();
+            SWEPT.call_once(|| drop(std::thread::Builder::new().name("frames-sweep".into()).spawn(move || sweep(&d))));
+        }
         let file = opts.open(&path)?;
         Ok(Exchange { file, path, owned: true, map: None })
     }
@@ -188,6 +197,21 @@ impl Drop for Exchange {
     }
 }
 
+/// Remove exchange files in `dir` that no process has open: left when EffectCraft or a helper was
+/// killed or crashed. A file in use can't be opened without sharing.
+#[cfg(windows)]
+fn sweep(dir: &Path) {
+    use std::os::windows::fs::OpenOptionsExt;
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("effectcraft-helper-") && name.ends_with(".frames") && OpenOptions::new().read(true).share_mode(0).open(e.path()).is_ok() {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,5 +257,31 @@ mod tests {
         assert!(b.take_frame(&at).is_none(), "EffectCraft sets no mapper");
         b.write(&at, &[[2.0; 4]; 6]).unwrap();
         assert_eq!(a.read(&at).unwrap()[5], [2.0; 4]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_left_file_is_swept_and_one_in_use_is_kept() {
+        let dir = std::env::temp_dir().join(format!("ec-sweep-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (left, used) = (dir.join("effectcraft-helper-1-0-1.frames"), dir.join("effectcraft-helper-2-0-2.frames"));
+        std::fs::write(&left, b"x").unwrap();
+        std::fs::write(&used, b"x").unwrap();
+        let other = dir.join("other.frames");
+        std::fs::write(&other, b"x").unwrap();
+        let held = File::open(&used).unwrap();
+        sweep(&dir);
+        assert!(!left.exists() && used.exists() && other.exists());
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_helper_can_open_the_file_without_delete_sharing() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let a = Exchange::create().unwrap();
+        // FILE_SHARE_READ | FILE_SHARE_WRITE, as a helper in another language may open it.
+        assert!(OpenOptions::new().read(true).write(true).share_mode(3).open(a.path()).is_ok());
     }
 }
