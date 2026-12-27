@@ -115,6 +115,13 @@ fn a_group_is_found_again_by_its_number() {
 }
 
 #[test]
+fn two_unused_slots_stay_apart() {
+    let f = fx();
+    let l = "var l = thisComp.layer('A'), g = l(8), d = l(12);";
+    assert_close!(f.num(&format!("{l} g.name === 'Geometry Options' && d.name === 'Data' && g !== d && g === l(8) ? d.propertyIndex : 0"), 0.0), 12.0);
+}
+
+#[test]
 fn an_enabled_time_remap_is_number_two() {
     // Enabled Time Remap is a property at the top of the tree; After Effects numbers it 2.
     let mut f = fx();
